@@ -15,12 +15,14 @@ html, body {
 }
 
 #hud {
+  position: relative;
+  z-index: 1;
   display: grid;
   grid-template-columns: 1fr auto 1fr;
   align-items: start;
   padding: calc(env(safe-area-inset-top) + 2vmin) calc(env(safe-area-inset-right) + 3vmin) 0 calc(env(safe-area-inset-left) + 3vmin);
   font-family: "Press Start 2P", ui-monospace, Menlo, Consolas, "Courier New", monospace;
-  font-size: min(5.5vw, 8vh);
+  font-size: min(5vw, 8vh);
   color: #39ff14;
   text-shadow: 0 0 0.3em #39ff14, 0 0 0.8em #1a8f08;
   user-select: none;
@@ -33,5 +35,35 @@ html, body {
 #board {
   position: fixed;
   inset: 0;
-  z-index: -1;
+  /* not negative: a negative z-index hides the board behind the black body background */
+  z-index: 0;
+}
+
+#gameover {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: "Press Start 2P", ui-monospace, Menlo, Consolas, "Courier New", monospace;
+  font-size: min(8vw, 12vh);
+  color: #ff1f1f;
+  text-shadow: 0 0 0.3em #ff1f1f, 0 0 0.8em #8f0808;
+  user-select: none;
+  -webkit-user-select: none;
+}
+#gameover[hidden] { display: none; }
+
+/* Main character: 20% of screen width, 10% of screen height */
+#butterfly {
+  position: absolute;
+  left: 50%; /* overwritten by game.js (butterfly variable) */
+  top: 90%;
+  width: 20vw;
+  height: 10vh;
+  object-fit: contain;
+  transform: translate(-50%, -50%);
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-user-drag: none;
 }

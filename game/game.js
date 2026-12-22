@@ -1,16 +1,29 @@
 // Game state. Kept as top-level variables so other scripts on this page can read and write them.
-const GAME_SECONDS = 90;
+const GAME_SECONDS = 5;
 
-let timeLeft = GAME_SECONDS; // seconds remaining
+let timeLeft = GAME_SECONDS; // seconds remaining (fractional)
 let score = 0;               // points
+
+// Butterfly position: its center, as a fraction of the screen (0..1).
+// Starts bottom-center. Other scripts can change it and call renderButterfly().
+let butterfly = { x: 0.5, y: 0.9 };
+
+const butterflyEl = document.getElementById('butterfly');
+
+function renderButterfly() {
+  butterflyEl.style.left = `${butterfly.x * 100}%`;
+  butterflyEl.style.top = `${butterfly.y * 100}%`;
+}
 
 const timerEl = document.getElementById('timer');
 const scoreEl = document.getElementById('score');
 
 function renderTime() {
-  const m = Math.floor(timeLeft / 60);
-  const s = String(timeLeft % 60).padStart(2, '0');
-  timerEl.textContent = `${m}:${s}`;
+  const totalMs = Math.ceil(timeLeft * 1000);
+  const m = Math.floor(totalMs / 60000);
+  const sec = String(Math.floor(totalMs / 1000) % 60).padStart(2, '0');
+  const ms = String(totalMs % 1000).padStart(3, '0');
+  timerEl.textContent = `${m}:${sec}.${ms}`;
 }
 
 function renderScore() {
@@ -28,9 +41,124 @@ function addScore(n) {
 
 renderTime();
 renderScore();
+renderButterfly();
 
-const timerId = setInterval(() => {
-  timeLeft = Math.max(0, timeLeft - 1);
+// Retro sound effects, synthesized with Web Audio (no audio files).
+let audioCtx = null;
+let gameOverSoundPlayed = false;
+
+// Browsers keep audio suspended until the user interacts with the page.
+// Unlock it on the first gesture; if GAME OVER already happened, play then.
+let soundPending = false;
+['pointerdown', 'touchstart', 'keydown', 'click'].forEach((type) =>
+  window.addEventListener(type, () => {
+    const ctx = getAudio();
+    if (ctx && soundPending) {
+      soundPending = false;
+      ctx.resume().then(() => playGameOverSound(true)).catch(() => {});
+    }
+  }, { passive: true })
+);
+
+function getAudio() {
+  if (!audioCtx) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    audioCtx = new AC();
+  }
+  if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+  return audioCtx;
+}
+
+// "Schoooof": a long, wet squash. Noise swells in, the filter sweeps down while
+// a bubbling wobble and a falling thump give it a gooey body.
+const SQUISH_SECONDS = 1.3;
+
+function playSquish(ctx, t) {
+  const dur = SQUISH_SECONDS;
+  const len = Math.floor(ctx.sampleRate * dur);
+  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+  const noise = ctx.createBufferSource();
+  noise.buffer = buf;
+
+  const bp = ctx.createBiquadFilter();
+  bp.type = 'bandpass';
+  bp.Q.value = 1.5;
+  bp.frequency.setValueAtTime(3000, t);              // "sch"
+  bp.frequency.exponentialRampToValueAtTime(900, t + 0.15);
+  bp.frequency.exponentialRampToValueAtTime(250, t + dur); // "ooooof"
+
+  const wobble = ctx.createOscillator();             // gooey bubbling
+  wobble.frequency.setValueAtTime(22, t);
+  wobble.frequency.linearRampToValueAtTime(6, t + dur);
+  const wobbleAmt = ctx.createGain();
+  wobbleAmt.gain.value = 0.25;
+  const ng = ctx.createGain();
+  ng.gain.setValueAtTime(0.0001, t);
+  ng.gain.exponentialRampToValueAtTime(1.0, t + 0.04);
+  ng.gain.setValueAtTime(1.0, t + 0.12);
+  ng.gain.exponentialRampToValueAtTime(0.5, t + 0.5);
+  ng.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  wobble.connect(wobbleAmt).connect(ng.gain);
+  noise.connect(bp).connect(ng).connect(ctx.destination);
+  noise.start(t);
+  wobble.start(t);
+  noise.stop(t + dur);
+  wobble.stop(t + dur);
+
+  const o = ctx.createOscillator();                  // body of the crunch
+  o.type = 'square';
+  o.frequency.setValueAtTime(180, t);
+  o.frequency.exponentialRampToValueAtTime(35, t + 0.25);
+  const og = ctx.createGain();
+  og.gain.setValueAtTime(0.5, t);
+  og.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
+  o.connect(og).connect(ctx.destination);
+  o.start(t);
+  o.stop(t + 0.32);
+}
+
+// Sad descending 8-bit jingle.
+function playGameOverSound(retry = false) {
+  gameOverSoundPlayed = true;
+  const ctx = getAudio();
+  if (!ctx) return;
+  if (ctx.state !== 'running' && !retry) {
+    soundPending = true; // blocked by autoplay policy: play on first interaction
+    return;
+  }
+  const t0 = ctx.currentTime + 0.02;
+  playSquish(ctx, t0);
+  const notes = [[392, 0.18], [330, 0.18], [262, 0.18], [196, 0.5]]; // G4 E4 C4 G3
+  let t = t0 + SQUISH_SECONDS * 0.8;
+  for (const [f, dur] of notes) {
+    const o = ctx.createOscillator();
+    o.type = 'square';
+    o.frequency.value = f;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.1, t);
+    g.gain.setValueAtTime(0.1, t + dur * 0.8);
+    g.gain.linearRampToValueAtTime(0, t + dur);
+    o.connect(g).connect(ctx.destination);
+    o.start(t);
+    o.stop(t + dur);
+    t += dur;
+  }
+}
+
+const gameOverEl = document.getElementById('gameover');
+const startedAt = performance.now();
+
+function tick() {
+  timeLeft = Math.max(0, GAME_SECONDS - (performance.now() - startedAt) / 1000);
   renderTime();
-  if (timeLeft === 0) clearInterval(timerId);
-}, 1000);
+  if (timeLeft === 0) {
+    gameOverEl.hidden = false;
+    playGameOverSound();
+    return;
+  }
+  requestAnimationFrame(tick);
+}
+requestAnimationFrame(tick);

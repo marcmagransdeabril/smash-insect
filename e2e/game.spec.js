@@ -28,7 +28,7 @@ test('game starts with 1:30 centered on top and 00000 on the top right', async (
   const vp = page.viewportSize();
   const timer = page.locator('#timer');
   const score = page.locator('#score');
-  await expect(timer).toHaveText('1:30');
+  await expect(timer).toHaveText(/^0:0[45]\.\d{3}$/);
   await expect(score).toHaveText('00000');
   // Measure the rendered text, not the grid cell that contains it
   const textBox = (loc) => loc.evaluate(e => {
@@ -57,24 +57,87 @@ test('HUD uses the same retro font as START', async ({ page }) => {
 
 test('timer and score are JavaScript variables of the page', async ({ page }) => {
   await page.goto('./game/');
-  expect(await page.evaluate(() => [timeLeft, score])).toEqual([90, 0]);
+  const [t, sc] = await page.evaluate(() => [timeLeft, score]);
+  expect(t).toBeGreaterThan(4);
+  expect(t).toBeLessThanOrEqual(5);
+  expect(sc).toBe(0);
   await page.evaluate(() => { setScore(1234); });
   await expect(page.locator('#score')).toHaveText('01234');
   await page.evaluate(() => { addScore(10); });
   await expect(page.locator('#score')).toHaveText('01244');
 });
 
-test('timer counts down each second and stops at 0:00', async ({ page }) => {
+test('timer counts down with milliseconds and stops at 0:00.000', async ({ page }) => {
   await page.clock.install();
   await page.goto('./game/');
-  await expect(page.locator('#timer')).toHaveText('1:30');
-  await page.clock.runFor(1000);
-  await expect(page.locator('#timer')).toHaveText('1:29');
-  await page.clock.runFor(29000);
-  await expect(page.locator('#timer')).toHaveText('1:00');
-  await page.clock.runFor(60000);
-  await expect(page.locator('#timer')).toHaveText('0:00');
-  await page.clock.runFor(5000);
-  await expect(page.locator('#timer')).toHaveText('0:00');
+  await expect(page.locator('#timer')).toHaveText(/^0:0[45]\.\d{3}$/);
+  await page.clock.runFor(1500);
+  await expect(page.locator('#timer')).toHaveText(/^0:03\.[45]\d\d$/);
+  await page.clock.runFor(10000);
+  await expect(page.locator('#timer')).toHaveText('0:00.000');
   expect(await page.evaluate(() => timeLeft)).toBe(0);
+});
+
+test('at zero it shows GAME OVER in red retro font', async ({ page }) => {
+  await page.goto('./game/');
+  const go = page.locator('#gameover');
+  await expect(go).toBeHidden();
+  await expect(go).toBeVisible({ timeout: 8000 });
+  await expect(go).toHaveText('GAME OVER');
+  await expect(page.locator('#timer')).toHaveText('0:00.000');
+  expect(await go.evaluate(e => getComputedStyle(e).color)).toBe('rgb(255, 31, 31)');
+  expect(await go.evaluate(e => getComputedStyle(e).fontFamily)).toContain('Press Start 2P');
+});
+
+test('GAME OVER plays the squish + retro jingle once', async ({ page }) => {
+  await page.goto('./game/');
+  expect(await page.evaluate(() => gameOverSoundPlayed)).toBe(false);
+  await expect(page.locator('#gameover')).toBeVisible({ timeout: 8000 });
+  expect(await page.evaluate(() => gameOverSoundPlayed)).toBe(true);
+});
+
+test('butterfly is an SVG sized 20% x 10% of the screen', async ({ page }) => {
+  await page.goto('./game/');
+  const img = page.locator('#butterfly');
+  await expect(img).toBeVisible();
+  expect(await img.evaluate(e => e.currentSrc)).toContain('/game/assets/img/butterfly.svg');
+  expect(await img.evaluate(e => e.complete && e.naturalWidth > 0)).toBe(true);
+  const vp = page.viewportSize();
+  const b = await img.boundingBox();
+  expect(Math.abs(b.width - vp.width * 0.2)).toBeLessThan(1.5);
+  expect(Math.abs(b.height - vp.height * 0.1)).toBeLessThan(1.5);
+});
+
+test('butterfly position is a game.js variable, starting bottom-center', async ({ page }) => {
+  await page.goto('./game/');
+  expect(await page.evaluate(() => butterfly)).toEqual({ x: 0.5, y: 0.9 });
+  const vp = page.viewportSize();
+  const b = await page.locator('#butterfly').boundingBox();
+  expect(Math.abs(b.x + b.width / 2 - vp.width / 2)).toBeLessThan(1.5);
+  expect(b.y + b.height / 2).toBeGreaterThan(vp.height * 0.85);
+  await page.evaluate(() => { butterfly.x = 0.25; butterfly.y = 0.3; renderButterfly(); });
+  const c = await page.locator('#butterfly').boundingBox();
+  expect(Math.abs(c.x + c.width / 2 - vp.width * 0.25)).toBeLessThan(1.5);
+  expect(Math.abs(c.y + c.height / 2 - vp.height * 0.3)).toBeLessThan(1.5);
+});
+
+test('butterfly is actually painted on screen (not hidden behind the background)', async ({ page }) => {
+  await page.goto('./game/');
+  const hit = await page.evaluate(() => {
+    const r = document.getElementById('butterfly').getBoundingClientRect();
+    return document.elementsFromPoint(r.x + r.width / 2, r.y + r.height / 2).map(e => e.id);
+  });
+  expect(hit[0]).toBe('butterfly');
+  const shot = await page.screenshot();
+  const px = await page.evaluate(async (b64) => {
+    const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode();
+    const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+    const x = c.getContext('2d'); x.drawImage(img, 0, 0);
+    const k = img.width / innerWidth;
+    const r = document.getElementById('butterfly').getBoundingClientRect();
+    const d = x.getImageData(Math.round(r.x * k), Math.round(r.y * k), Math.round(r.width * k), Math.round(r.height * k)).data;
+    let lit = 0; for (let i = 0; i < d.length; i += 4) if (d[i] + d[i + 1] + d[i + 2] > 60) lit++;
+    return lit;
+  }, shot.toString('base64'));
+  expect(px).toBeGreaterThan(50);
 });

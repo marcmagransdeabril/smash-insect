@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 620" role="img" aria-label="Mariposa">
+  <!-- left wing -->
+  <path d="M155 60 L215 95 L395 345 L410 420 L360 480 L215 555 L130 520 L75 330 L60 270 L95 150 Z" fill="#e6107f" stroke="#e6107f" stroke-width="10" stroke-linejoin="round"/>
+  <path d="M170 160 L205 265 L345 400 L330 475 L240 500 L150 430 L135 240 Z" fill="#f4e9ef"/>
+  <path d="M165 165 L215 290 L275 440 L240 500 L180 470 L140 300 Z" fill="#5e1a7a"/>
+  <path d="M225 270 L300 400 L345 430 L330 470 L260 470 Z" fill="#7a2a96" opacity=".8"/>
+  <!-- right wing -->
+  <path d="M785 90 L840 170 L875 330 L860 450 L810 570 L700 600 L560 530 L520 460 L515 420 L620 300 L740 130 Z" fill="#e6107f" stroke="#e6107f" stroke-width="10" stroke-linejoin="round"/>
+  <path d="M800 170 L830 290 L835 440 L790 520 L690 525 L580 450 L690 300 Z" fill="#f4e9ef"/>
+  <path d="M800 160 L820 320 L790 480 L690 515 L600 440 L690 300 Z" fill="#5e1a7a"/>
+  <path d="M780 330 L760 420 L700 470 L640 445 L720 360 Z" fill="#7a2a96" opacity=".8"/>
+  <!-- antennae -->
+  <path d="M385 160 L432 220" stroke="url(#rainbow-antennae)" stroke-width="14" stroke-linecap="round" fill="none"/>
+  <path d="M552 200 L610 105" stroke="url(#rainbow-antennae)" stroke-width="14" stroke-linecap="round" fill="none"/>
+  <circle cx="375" cy="135" r="37" fill="url(#rainbow-antennae)" stroke="#16101c" stroke-width="6"/>
+  <circle cx="620" cy="85" r="42" fill="url(#rainbow-antennae)" stroke="#16101c" stroke-width="6"/>
+  <defs>
+    <linearGradient id="rainbow" gradientUnits="userSpaceOnUse" x1="0" y1="190" x2="0" y2="525">
+      <stop offset="0" stop-color="#ff1f1f"/>
+      <stop offset=".2" stop-color="#ff9a00"/>
+      <stop offset=".4" stop-color="#ffe600"/>
+      <stop offset=".6" stop-color="#2ecc40"/>
+      <stop offset=".8" stop-color="#1e90ff"/>
+      <stop offset="1" stop-color="#8b2be2"/>
+    </linearGradient>
+    <linearGradient id="rainbow-antennae" gradientUnits="userSpaceOnUse" x1="0" y1="40" x2="0" y2="225">
+      <stop offset="0" stop-color="#ff1f1f"/>
+      <stop offset=".2" stop-color="#ff9a00"/>
+      <stop offset=".4" stop-color="#ffe600"/>
+      <stop offset=".6" stop-color="#2ecc40"/>
+      <stop offset=".8" stop-color="#1e90ff"/>
+      <stop offset="1" stop-color="#8b2be2"/>
+    </linearGradient>
+  </defs>
+  <!-- head -->
+  <ellipse cx="490" cy="255" rx="72" ry="65" fill="url(#rainbow)" stroke="#10163a" stroke-width="12"/>
+  <!-- body -->
+  <path d="M440 325 Q410 400 412 450 Q425 500 465 525 Q505 500 515 450 Q515 380 495 325 Z" fill="url(#rainbow)" stroke="#10163a" stroke-width="12" stroke-linejoin="round"/>
+  <path d="M420 375 L500 372 M418 435 L500 432" stroke="#10163a" stroke-width="10" stroke-linecap="round"/>
+</svg>
