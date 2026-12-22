@@ -52,10 +52,12 @@ h1 {
 }
 
 #start {
+  text-decoration: none;
+  cursor: pointer;
+  padding: 2vmin 3vmin 2vmin calc(3vmin + 0.15em); /* bigger touch target */
   font-family: "Press Start 2P", ui-monospace, Menlo, Consolas, "Courier New", monospace;
   font-size: min(5vw, 5vh);
   letter-spacing: 0.15em;
-  padding-left: 0.15em; /* balances trailing letter-spacing so it stays centered */
   color: #39ff14;
   text-shadow: 0 0 0.3em #39ff14, 0 0 0.8em #1a8f08;
   animation: blink 1s steps(1, end) infinite;
