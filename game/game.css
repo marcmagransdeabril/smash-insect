@@ -67,3 +67,20 @@ html, body {
   -webkit-user-select: none;
   -webkit-user-drag: none;
 }
+
+/* White balls scattered at random positions (placed by game.js) */
+#balls {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+#balls i {
+  position: absolute;
+  width: 2.2vmin;
+  height: 2.2vmin;
+  margin: -1.1vmin;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 1.2vmin #fff;
+}

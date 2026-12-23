@@ -58,6 +58,40 @@ function stepMovement(now) {
   renderButterfly();
 }
 
+// White balls at random positions (fractions of the screen), created once at start.
+const BALL_COUNT = 15;
+const balls = [];
+const ballsEl = document.getElementById('balls');
+const underButterfly = (b) =>
+  Math.abs(b.x - butterfly.x) <= 0.1 && Math.abs(b.y - butterfly.y) <= 0.05;
+
+function spawnBall() {
+  let b;
+  do { // never spawn under the butterfly (it would be collected at once)
+    b = { x: Math.random(), y: Math.random(), el: null };
+  } while (underButterfly(b));
+  const el = document.createElement('i');
+  el.style.left = `${b.x * 100}%`;
+  el.style.top = `${b.y * 100}%`;
+  ballsEl.appendChild(el);
+  b.el = el;
+  balls.push(b);
+}
+for (let i = 0; i < BALL_COUNT; i++) spawnBall();
+
+// A ball is collected (+1 point, and a new ball appears) when it is under the butterfly's 20% x 10% box.
+function collectBalls() {
+  for (let i = balls.length - 1; i >= 0; i--) {
+    const b = balls[i];
+    if (underButterfly(b)) {
+      b.el.remove();
+      balls.splice(i, 1);
+      spawnBall(); // a new ball replaces the collected one
+      addScore(1);
+    }
+  }
+}
+
 const timerEl = document.getElementById('timer');
 const scoreEl = document.getElementById('score');
 
@@ -198,6 +232,7 @@ function tick() {
   const now = performance.now();
   timeLeft = Math.max(0, GAME_SECONDS - (now - startedAt) / 1000);
   stepMovement(now);
+  collectBalls();
   renderTime();
   if (timeLeft === 0) {
     gameIsOver = true;

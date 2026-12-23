@@ -146,3 +146,12 @@ test('butterfly is actually painted on screen (not hidden behind the background)
   }, shot.toString('base64'));
   expect(px).toBeGreaterThan(50);
 });
+
+test('butterfly collects a ball on top of it: a new ball appears and score +1', async ({ page }) => {
+  await page.goto('./game/');
+  const before = await page.evaluate(() => balls.length);
+  await page.evaluate(() => { balls[0].x = butterfly.x; balls[0].y = butterfly.y; });
+  await expect(page.locator('#score')).toHaveText(/^0000[1-9]$/);
+  expect(await page.evaluate(() => balls.length)).toBe(before); // a new ball replaces it
+  expect(await page.locator('#balls i').count()).toBe(await page.evaluate(() => balls.length));
+});
