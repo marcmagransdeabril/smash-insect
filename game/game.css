@@ -11,7 +11,7 @@ html, body {
   height: 100%;
   overflow: hidden;
   background: #000;
-  touch-action: manipulation;
+  touch-action: none; /* finger drags move the butterfly, not scroll/zoom */
 }
 
 #hud {
@@ -29,7 +29,7 @@ html, body {
   -webkit-user-select: none;
 }
 
-#timer { grid-area: 1 / 2; text-align: center; }
+#timer { grid-area: 1 / 1; text-align: left; }
 #score { grid-area: 1 / 3; text-align: right; }
 
 #board {

@@ -1,5 +1,5 @@
 // Game state. Kept as top-level variables so other scripts on this page can read and write them.
-const GAME_SECONDS = 5;
+const GAME_SECONDS = 60;
 
 let timeLeft = GAME_SECONDS; // seconds remaining (fractional)
 let score = 0;               // points
@@ -13,6 +13,49 @@ const butterflyEl = document.getElementById('butterfly');
 function renderButterfly() {
   butterflyEl.style.left = `${butterfly.x * 100}%`;
   butterflyEl.style.top = `${butterfly.y * 100}%`;
+}
+
+// Movement: arrow keys (continuous) and finger/mouse drag (butterfly follows the pointer).
+const BUTTERFLY_SPEED = 0.8; // screen fractions per second
+const heldKeys = new Set();
+const ARROWS = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'];
+const clamp01 = (v) => Math.max(0, Math.min(1, v));
+let gameIsOver = false;
+let lastMoveT = performance.now();
+
+window.addEventListener('keydown', (e) => {
+  if (!ARROWS.includes(e.key)) return;
+  e.preventDefault();
+  heldKeys.add(e.key);
+});
+window.addEventListener('keyup', (e) => heldKeys.delete(e.key));
+window.addEventListener('blur', () => heldKeys.clear());
+
+function moveTo(e) {
+  if (gameIsOver) return;
+  butterfly.x = clamp01(e.clientX / window.innerWidth);
+  butterfly.y = clamp01(e.clientY / window.innerHeight);
+  renderButterfly();
+}
+window.addEventListener('pointerdown', (e) => {
+  if (e.pointerType === 'mouse' && e.button !== 0) return;
+  moveTo(e);
+});
+window.addEventListener('pointermove', (e) => {
+  if (e.pointerType === 'mouse' && e.buttons === 0) return;
+  moveTo(e);
+});
+
+function stepMovement(now) {
+  const dt = Math.min(0.05, (now - lastMoveT) / 1000);
+  lastMoveT = now;
+  if (gameIsOver || heldKeys.size === 0) return;
+  const dx = (heldKeys.has('ArrowRight') ? 1 : 0) - (heldKeys.has('ArrowLeft') ? 1 : 0);
+  const dy = (heldKeys.has('ArrowDown') ? 1 : 0) - (heldKeys.has('ArrowUp') ? 1 : 0);
+  if (!dx && !dy) return;
+  butterfly.x = clamp01(butterfly.x + dx * BUTTERFLY_SPEED * dt);
+  butterfly.y = clamp01(butterfly.y + dy * BUTTERFLY_SPEED * dt);
+  renderButterfly();
 }
 
 const timerEl = document.getElementById('timer');
@@ -152,9 +195,12 @@ const gameOverEl = document.getElementById('gameover');
 const startedAt = performance.now();
 
 function tick() {
-  timeLeft = Math.max(0, GAME_SECONDS - (performance.now() - startedAt) / 1000);
+  const now = performance.now();
+  timeLeft = Math.max(0, GAME_SECONDS - (now - startedAt) / 1000);
+  stepMovement(now);
   renderTime();
   if (timeLeft === 0) {
+    gameIsOver = true;
     gameOverEl.hidden = false;
     playGameOverSound();
     return;

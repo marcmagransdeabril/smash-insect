@@ -23,12 +23,12 @@ test.describe('touch', () => {
   });
 });
 
-test('game starts with 1:30 centered on top and 00000 on the top right', async ({ page }) => {
+test('game starts with timer on the top left and 00000 on the top right', async ({ page }) => {
   await page.goto('./game/');
   const vp = page.viewportSize();
   const timer = page.locator('#timer');
   const score = page.locator('#score');
-  await expect(timer).toHaveText(/^0:0[45]\.\d{3}$/);
+  await expect(timer).toHaveText(/^(1:00|0:59)\.\d{3}$/);
   await expect(score).toHaveText('00000');
   // Measure the rendered text, not the grid cell that contains it
   const textBox = (loc) => loc.evaluate(e => {
@@ -39,7 +39,8 @@ test('game starts with 1:30 centered on top and 00000 on the top right', async (
   });
   const t = await textBox(timer);
   const s = await textBox(score);
-  expect(Math.abs(t.x + t.width / 2 - vp.width / 2)).toBeLessThan(2); // centered
+  expect(t.x).toBeGreaterThanOrEqual(0);                                // inside the screen
+  expect(t.x).toBeLessThan(vp.width * 0.1);                             // top left
   expect(t.y).toBeLessThan(vp.height * 0.15);                           // on top
   expect(s.x).toBeGreaterThan(t.x + t.width);                           // no overlap
   expect(s.x + s.width).toBeLessThanOrEqual(vp.width);                  // inside the screen
@@ -58,8 +59,8 @@ test('HUD uses the same retro font as START', async ({ page }) => {
 test('timer and score are JavaScript variables of the page', async ({ page }) => {
   await page.goto('./game/');
   const [t, sc] = await page.evaluate(() => [timeLeft, score]);
-  expect(t).toBeGreaterThan(4);
-  expect(t).toBeLessThanOrEqual(5);
+  expect(t).toBeGreaterThan(59);
+  expect(t).toBeLessThanOrEqual(60);
   expect(sc).toBe(0);
   await page.evaluate(() => { setScore(1234); });
   await expect(page.locator('#score')).toHaveText('01234');
@@ -70,19 +71,21 @@ test('timer and score are JavaScript variables of the page', async ({ page }) =>
 test('timer counts down with milliseconds and stops at 0:00.000', async ({ page }) => {
   await page.clock.install();
   await page.goto('./game/');
-  await expect(page.locator('#timer')).toHaveText(/^0:0[45]\.\d{3}$/);
+  await expect(page.locator('#timer')).toHaveText(/^(1:00|0:59)\.\d{3}$/);
   await page.clock.runFor(1500);
-  await expect(page.locator('#timer')).toHaveText(/^0:03\.[45]\d\d$/);
-  await page.clock.runFor(10000);
+  await expect(page.locator('#timer')).toHaveText(/^0:58\.[45]\d\d$/);
+  await page.clock.runFor(70000);
   await expect(page.locator('#timer')).toHaveText('0:00.000');
   expect(await page.evaluate(() => timeLeft)).toBe(0);
 });
 
 test('at zero it shows GAME OVER in red retro font', async ({ page }) => {
+  await page.clock.install();
   await page.goto('./game/');
   const go = page.locator('#gameover');
   await expect(go).toBeHidden();
-  await expect(go).toBeVisible({ timeout: 8000 });
+  await page.clock.runFor(61000);
+  await expect(go).toBeVisible();
   await expect(go).toHaveText('GAME OVER');
   await expect(page.locator('#timer')).toHaveText('0:00.000');
   expect(await go.evaluate(e => getComputedStyle(e).color)).toBe('rgb(255, 31, 31)');
@@ -90,9 +93,11 @@ test('at zero it shows GAME OVER in red retro font', async ({ page }) => {
 });
 
 test('GAME OVER plays the squish + retro jingle once', async ({ page }) => {
+  await page.clock.install();
   await page.goto('./game/');
   expect(await page.evaluate(() => gameOverSoundPlayed)).toBe(false);
-  await expect(page.locator('#gameover')).toBeVisible({ timeout: 8000 });
+  await page.clock.runFor(61000);
+  await expect(page.locator('#gameover')).toBeVisible();
   expect(await page.evaluate(() => gameOverSoundPlayed)).toBe(true);
 });
 
