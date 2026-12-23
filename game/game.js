@@ -10,7 +10,11 @@ let butterfly = { x: 0.5, y: 0.9 };
 
 const butterflyEl = document.getElementById('butterfly');
 
+const rainbowEl = document.getElementById('rainbow');
+
 function renderButterfly() {
+  rainbowEl.style.left = `${butterfly.x * 100}%`;
+  rainbowEl.style.top = `${butterfly.y * 100}%`;
   butterflyEl.style.left = `${butterfly.x * 100}%`;
   butterflyEl.style.top = `${butterfly.y * 100}%`;
 }
@@ -60,6 +64,9 @@ function stepMovement(now) {
 
 // White balls at random positions (fractions of the screen), created once at start.
 const BALL_COUNT = 15;
+const RAINBOW_CHANCE = 0.2; // 1 in 5 balls is a rainbow ball
+const RAINBOW_BONUS_SECONDS = 5;
+let bonusSeconds = 0; // total time won from rainbow balls
 const balls = [];
 const ballsEl = document.getElementById('balls');
 const underButterfly = (b) =>
@@ -68,9 +75,10 @@ const underButterfly = (b) =>
 function spawnBall() {
   let b;
   do { // never spawn under the butterfly (it would be collected at once)
-    b = { x: Math.random(), y: Math.random(), el: null };
+    b = { x: Math.random(), y: Math.random(), rainbow: Math.random() < RAINBOW_CHANCE, el: null };
   } while (underButterfly(b));
   const el = document.createElement('i');
+  if (b.rainbow) el.className = 'rainbow';
   el.style.left = `${b.x * 100}%`;
   el.style.top = `${b.y * 100}%`;
   ballsEl.appendChild(el);
@@ -87,6 +95,11 @@ function collectBalls() {
       b.el.remove();
       balls.splice(i, 1);
       spawnBall(); // a new ball replaces the collected one
+      if (b.rainbow) {
+        bonusSeconds += RAINBOW_BONUS_SECONDS;
+        showRainbow();
+        playRainbowSound();
+      }
       addScore(1);
     }
   }
@@ -197,6 +210,32 @@ function playSquish(ctx, t) {
   o.stop(t + 0.32);
 }
 
+// Happy rising 8-bit arpeggio (C5 E5 G5 C6 E6) for rainbow balls.
+function playRainbowSound() {
+  const ctx = getAudio();
+  if (!ctx || ctx.state !== 'running') return;
+  let t = ctx.currentTime + 0.01;
+  for (const f of [523, 659, 784, 1047, 1319]) {
+    const o = ctx.createOscillator();
+    o.type = 'square';
+    o.frequency.value = f;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.08, t);
+    g.gain.linearRampToValueAtTime(0, t + 0.12);
+    o.connect(g).connect(ctx.destination);
+    o.start(t);
+    o.stop(t + 0.12);
+    t += 0.07;
+  }
+}
+
+// A rainbow ring flashes around the butterfly (CSS animation, restarted each time).
+function showRainbow() {
+  rainbowEl.classList.remove('show');
+  void rainbowEl.offsetWidth; // reflow so the animation restarts
+  rainbowEl.classList.add('show');
+}
+
 // Sad descending 8-bit jingle.
 function playGameOverSound(retry = false) {
   gameOverSoundPlayed = true;
@@ -230,7 +269,7 @@ const startedAt = performance.now();
 
 function tick() {
   const now = performance.now();
-  timeLeft = Math.max(0, GAME_SECONDS - (now - startedAt) / 1000);
+  timeLeft = Math.max(0, GAME_SECONDS + bonusSeconds - (now - startedAt) / 1000);
   stepMovement(now);
   collectBalls();
   renderTime();

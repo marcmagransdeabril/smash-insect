@@ -84,3 +84,33 @@ html, body {
   background: #fff;
   box-shadow: 0 0 1.2vmin #fff;
 }
+
+#balls i.rainbow {
+  background: conic-gradient(red, orange, yellow, lime, cyan, blue, magenta, red);
+}
+
+/* Rainbow ring around the butterfly, shown when a rainbow ball is collected */
+#rainbow {
+  position: absolute;
+  left: 50%; /* overwritten by game.js */
+  top: 90%;
+  width: 36vmin;
+  height: 36vmin;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: radial-gradient(circle,
+    transparent 0 40%,
+    red 40% 47%, orange 47% 54%, yellow 54% 61%, lime 61% 68%,
+    cyan 68% 75%, blue 75% 82%, violet 82% 89%,
+    transparent 89%);
+  opacity: 0;
+  pointer-events: none;
+}
+
+#rainbow.show { animation: rainbow-burst 1.2s ease-out; }
+
+@keyframes rainbow-burst {
+  0%   { opacity: 1; transform: translate(-50%, -50%) scale(0.4); }
+  60%  { opacity: 1; }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(1.2); }
+}

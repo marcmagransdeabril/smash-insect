@@ -1,4 +1,8 @@
 const { test, expect } = require('@playwright/test');
+const { seedRandom } = require('./helpers');
+
+// Same Math.random sequence in every run, so ball positions and rainbow balls are reproducible.
+test.beforeEach(async ({ page }) => { await seedRandom(page); });
 
 test('any key on the title screen opens the game', async ({ page, isMobile }) => {
   test.skip(isMobile, 'no keyboard on phones');
@@ -154,4 +158,195 @@ test('butterfly collects a ball on top of it: a new ball appears and score +1', 
   await expect(page.locator('#score')).toHaveText(/^0000[1-9]$/);
   expect(await page.evaluate(() => balls.length)).toBe(before); // a new ball replaces it
   expect(await page.locator('#balls i').count()).toBe(await page.evaluate(() => balls.length));
+});
+
+test('a rainbow ball adds 5 seconds when collected; a white one does not', async ({ page }) => {
+  await page.goto('./game/');
+  const run = (rainbow) => page.evaluate((r) => {
+    const b = balls[0];
+    b.rainbow = r;
+    b.el.className = r ? 'rainbow' : '';
+    b.x = butterfly.x; b.y = butterfly.y;
+  }, rainbow);
+  await run(false);
+  await expect(page.locator('#score')).toHaveText('00001');
+  expect(await page.evaluate(() => timeLeft)).toBeLessThanOrEqual(60);
+  await run(true);
+  await expect(page.locator('#score')).toHaveText('00002');
+  await expect.poll(() => page.evaluate(() => timeLeft)).toBeGreaterThan(63);
+});
+
+test('rainbow ball shows a rainbow around the butterfly and a white one does not', async ({ page }) => {
+  await page.goto('./game/');
+  const collect = (rainbow) => page.evaluate((r) => {
+    const b = balls[0];
+    b.rainbow = r;
+    b.x = butterfly.x; b.y = butterfly.y;
+  }, rainbow);
+  await collect(false);
+  await expect(page.locator('#score')).toHaveText('00001');
+  await expect(page.locator('#rainbow')).not.toHaveClass(/show/);
+  await collect(true);
+  await expect(page.locator('#rainbow')).toHaveClass(/show/);
+  const r = await page.locator('#rainbow').boundingBox();
+  const b = await page.locator('#butterfly').boundingBox();
+  expect(Math.abs((r.x + r.width / 2) - (b.x + b.width / 2))).toBeLessThan(2);
+});
+
+test('game starts with 15 balls at random positions, none under the butterfly', async ({ page }) => {
+  await page.goto('./game/');
+  const info = await page.evaluate(() => ({
+    n: balls.length,
+    dom: document.querySelectorAll('#balls i').length,
+    inBounds: balls.every(b => b.x >= 0 && b.x <= 1 && b.y >= 0 && b.y <= 1),
+    under: balls.some(b => Math.abs(b.x - butterfly.x) <= 0.1 && Math.abs(b.y - butterfly.y) <= 0.05),
+    distinct: new Set(balls.map(b => b.x.toFixed(4))).size,
+  }));
+  expect(info.n).toBe(15);
+  expect(info.dom).toBe(15);
+  expect(info.inBounds).toBe(true);
+  expect(info.under).toBe(false);
+  expect(info.distinct).toBe(15);
+  // white balls are white
+  const white = page.locator('#balls i:not(.rainbow)').first();
+  expect(await white.evaluate(e => getComputedStyle(e).backgroundColor)).toBe('rgb(255, 255, 255)');
+});
+
+test('the seeded random makes ball layouts reproducible', async ({ page }) => {
+  const layout = () => page.evaluate(() => balls.map(b => [b.x, b.y, b.rainbow]));
+  await page.goto('./game/');
+  const a = await layout();
+  await page.reload();
+  expect(await layout()).toEqual(a);
+});
+
+test('about 1 in 5 balls is rainbow, painted with a gradient', async ({ page }) => {
+  await page.goto('./game/');
+  const r = await page.evaluate(() => {
+    const before = balls.length;
+    for (let i = 0; i < 2000; i++) spawnBall();
+    const added = balls.slice(before);
+    return added.filter(b => b.rainbow).length / added.length;
+  });
+  expect(r).toBeGreaterThan(0.17);
+  expect(r).toBeLessThan(0.23);
+  await page.evaluate(() => { balls[0].rainbow = true; balls[0].el.className = 'rainbow'; });
+  expect(await page.locator('#balls i').first().evaluate(e => getComputedStyle(e).backgroundImage)).toContain('conic-gradient');
+});
+
+test('rainbow ball plays a happy sound, white ball does not', async ({ page }) => {
+  await page.goto('./game/');
+  await page.evaluate(() => {
+    window.rainbowSounds = 0;
+    const orig = playRainbowSound;
+    window.playRainbowSound = () => { window.rainbowSounds++; orig(); };
+  });
+  const collect = (rainbow) => page.evaluate((r) => {
+    balls[0].rainbow = r; balls[0].x = butterfly.x; balls[0].y = butterfly.y;
+  }, rainbow);
+  await collect(false);
+  await expect(page.locator('#score')).toHaveText('00001');
+  expect(await page.evaluate(() => window.rainbowSounds)).toBe(0);
+  await collect(true);
+  await expect(page.locator('#score')).toHaveText('00002');
+  expect(await page.evaluate(() => window.rainbowSounds)).toBe(1);
+});
+
+test('rainbow bonus really extends the game by 5 seconds', async ({ page }) => {
+  await page.clock.install();
+  await page.goto('./game/');
+  await page.evaluate(() => { balls[0].rainbow = true; balls[0].x = butterfly.x; balls[0].y = butterfly.y; });
+  await page.clock.runFor(100);
+  await page.clock.runFor(60000);   // normally over by now
+  await expect(page.locator('#gameover')).toBeHidden();
+  await page.clock.runFor(5000);
+  await expect(page.locator('#gameover')).toBeVisible();
+});
+
+test('timer starts at 1:00.000', async ({ page }) => {
+  await page.clock.install();
+  await page.goto('./game/');
+  await expect(page.locator('#timer')).toHaveText('1:00.000');
+});
+
+test('arrow keys move the butterfly, also diagonally, and stop at the screen edges', async ({ page }) => {
+  await page.clock.install();
+  await page.goto('./game/');
+  await page.keyboard.down('ArrowLeft');
+  await page.clock.runFor(250);
+  await page.keyboard.up('ArrowLeft');
+  let b = await page.evaluate(() => ({ ...butterfly }));
+  expect(b.x).toBeGreaterThan(0.25);
+  expect(b.x).toBeLessThan(0.4);
+  expect(b.y).toBe(0.9);
+  const x0 = b.x;
+  await page.clock.runFor(300); // keys released: no more movement
+  expect((await page.evaluate(() => butterfly.x))).toBe(x0);
+
+  await page.keyboard.down('ArrowUp');
+  await page.keyboard.down('ArrowRight');
+  await page.clock.runFor(250);
+  await page.keyboard.up('ArrowUp');
+  await page.keyboard.up('ArrowRight');
+  b = await page.evaluate(() => ({ ...butterfly }));
+  expect(b.y).toBeLessThan(0.9);
+  expect(b.x).toBeGreaterThan(x0);
+
+  await page.keyboard.down('ArrowDown');
+  await page.keyboard.down('ArrowRight');
+  await page.clock.runFor(3000);
+  await page.keyboard.up('ArrowDown');
+  await page.keyboard.up('ArrowRight');
+  expect(await page.evaluate(() => ({ ...butterfly }))).toEqual({ x: 1, y: 1 });
+  // the picture follows the variable
+  const vp = page.viewportSize();
+  const box = await page.locator('#butterfly').boundingBox();
+  expect(Math.abs(box.x + box.width / 2 - vp.width)).toBeLessThan(1.5);
+});
+
+test('the butterfly cannot move after GAME OVER', async ({ page }) => {
+  await page.clock.install();
+  await page.goto('./game/');
+  await page.clock.runFor(61000);
+  await expect(page.locator('#gameover')).toBeVisible();
+  await page.keyboard.down('ArrowLeft');
+  await page.clock.runFor(500);
+  await page.keyboard.up('ArrowLeft');
+  await page.mouse.move(10, 10);
+  await page.mouse.down();
+  await page.mouse.up();
+  expect(await page.evaluate(() => ({ ...butterfly }))).toEqual({ x: 0.5, y: 0.9 });
+});
+
+test('dragging with the mouse moves the butterfly to the pointer', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'mouse test');
+  await page.goto('./game/');
+  const vp = page.viewportSize();
+  await page.mouse.move(vp.width * 0.2, vp.height * 0.4); // no button: ignored
+  expect(await page.evaluate(() => ({ ...butterfly }))).toEqual({ x: 0.5, y: 0.9 });
+  await page.mouse.down();
+  await page.mouse.move(vp.width * 0.7, vp.height * 0.3);
+  await page.mouse.up();
+  const b = await page.evaluate(() => ({ ...butterfly }));
+  expect(b.x).toBeCloseTo(0.7, 2);
+  expect(b.y).toBeCloseTo(0.3, 2);
+});
+
+test.describe('touch gameplay', () => {
+  test.use({ hasTouch: true });
+  test('touching the screen with a finger moves the butterfly there', async ({ page }) => {
+    await page.goto('./game/');
+    const vp = page.viewportSize();
+    await page.touchscreen.tap(vp.width * 0.25, vp.height * 0.6);
+    const b = await page.evaluate(() => ({ ...butterfly }));
+    expect(b.x).toBeCloseTo(0.25, 2);
+    expect(b.y).toBeCloseTo(0.6, 2);
+    const box = await page.locator('#butterfly').boundingBox();
+    expect(Math.abs(box.x + box.width / 2 - vp.width * 0.25)).toBeLessThan(1.5);
+  });
+
+  test('the game page disables browser scroll/zoom gestures', async ({ page }) => {
+    await page.goto('./game/');
+    expect(await page.evaluate(() => getComputedStyle(document.body).touchAction)).toBe('none');
+  });
 });
