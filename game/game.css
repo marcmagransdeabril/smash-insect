@@ -397,3 +397,66 @@ html, body {
   pointer-events: none;
 }
 #webnet[hidden] { display: none; }
+
+/* Turquoise dragon: it starts coiled up like in the drawing, then unrolls and chases like a snake */
+#dragon, #fireballs { position: absolute; inset: 0; pointer-events: none; }
+#dragon i {
+  position: absolute;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 50% 100%, transparent 0 52%, rgba(10, 111, 111, 0.75) 54% 62%, transparent 64%) 0 0 / 50% 50%,
+    radial-gradient(circle at 35% 30%, #8ff7f2, #1ec8c8 55%, #0a8a8a);
+  border: 0.4vmin solid #0a6f6f;
+  transform: translate(-50%, -50%);
+}
+#dragon img.head {
+  position: absolute;
+  width: 20vmin;
+  height: 16vmin;
+  z-index: 1;
+}
+#dragon img.coil {
+  position: absolute;
+  height: 58vmin;
+  width: 38.5vmin;
+  transform: translate(-50%, -50%);
+}
+#dragon img.coil.unroll { animation: coil-open 0.7s ease-out forwards; }
+@keyframes coil-open {
+  to { opacity: 0; transform: translate(-50%, -50%) scale(1.25); }
+}
+#dragon.coiled-pose img.head, #dragon.coiled-pose img.tail, #dragon.coiled-pose i { display: none; }
+#dragon img.tail {
+  position: absolute;
+  width: 9vmin;
+  height: 5.4vmin;
+}
+#dragon.coiled { animation: dragon-breathe 0.8s ease-in-out infinite alternate; }
+@keyframes dragon-breathe { to { filter: brightness(1.25); } }
+#dragon img.head.hit { filter: brightness(2.5) saturate(0.4); }
+#dragon .dying { animation: dragon-die 0.5s ease-in forwards; }
+@keyframes dragon-die { to { opacity: 0; filter: brightness(3); } }
+
+#fireballs i {
+  position: absolute;
+  width: 6vmin;
+  height: 6vmin;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff7a0 0 25%, #ffb300 45%, #ff3d00 70%, transparent 72%);
+  box-shadow: 0 0 2.5vmin #ff6a00;
+  transform: translate(-50%, -50%);
+  animation: fire-flicker 0.2s ease-in-out infinite alternate;
+}
+@keyframes fire-flicker {
+  from { transform: translate(-50%, -50%) scale(0.9); }
+  to   { transform: translate(-50%, -50%) scale(1.15); }
+}
+
+/* Caterpillar -> butterfly: a pop and a rainbow burst when it reaches 150 points */
+#butterfly.evolve { animation: evolve-pop 0.9s ease-out; }
+@keyframes evolve-pop {
+  0%   { transform: translate(-50%, -50%) scale(1) rotate(0deg); filter: brightness(1); }
+  35%  { transform: translate(-50%, -50%) scale(0.35) rotate(180deg); filter: brightness(3); }
+  70%  { transform: translate(-50%, -50%) scale(1.35) rotate(360deg); filter: brightness(2); }
+  100% { transform: translate(-50%, -50%) scale(1) rotate(360deg); filter: brightness(1); }
+}

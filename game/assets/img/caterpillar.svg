@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 450" role="img" aria-label="Oruga">
+<defs><radialGradient id="g" cx="35%" cy="30%" r="75%"><stop offset="0" stop-color="#d6ff7a"/><stop offset=".55" stop-color="#6fd82a"/><stop offset="1" stop-color="#3a9a16"/></radialGradient></defs>
+<path d="M118 334 l-11 40" stroke="#2a6e10" stroke-width="12" stroke-linecap="round"/>
+<path d="M162 334 l11 40" stroke="#2a6e10" stroke-width="12" stroke-linecap="round"/>
+<path d="M238 324 l-11 40" stroke="#2a6e10" stroke-width="12" stroke-linecap="round"/>
+<path d="M282 324 l11 40" stroke="#2a6e10" stroke-width="12" stroke-linecap="round"/>
+<path d="M363 317 l-11 40" stroke="#2a6e10" stroke-width="12" stroke-linecap="round"/>
+<path d="M407 317 l11 40" stroke="#2a6e10" stroke-width="12" stroke-linecap="round"/>
+<path d="M493 316 l-11 40" stroke="#2a6e10" stroke-width="12" stroke-linecap="round"/>
+<path d="M537 316 l11 40" stroke="#2a6e10" stroke-width="12" stroke-linecap="round"/>
+<circle cx="140" cy="270" r="70" fill="url(#g)" stroke="#2a6e10" stroke-width="8"/>
+<path d="M101.5 256.0 Q140 231.5 178.5 256.0" fill="none" stroke="#ffe34d" stroke-width="10" stroke-linecap="round"/>
+<circle cx="115.5" cy="291.0" r="9" fill="#ff7a5a"/><circle cx="164.5" cy="291.0" r="9" fill="#ff7a5a"/>
+<circle cx="260" cy="250" r="80" fill="url(#g)" stroke="#2a6e10" stroke-width="8"/>
+<path d="M216.0 234.0 Q260 206.0 304.0 234.0" fill="none" stroke="#ffe34d" stroke-width="10" stroke-linecap="round"/>
+<circle cx="232.0" cy="274.0" r="9" fill="#ff7a5a"/><circle cx="288.0" cy="274.0" r="9" fill="#ff7a5a"/>
+<circle cx="385" cy="235" r="88" fill="url(#g)" stroke="#2a6e10" stroke-width="8"/>
+<path d="M336.6 217.4 Q385 186.6 433.4 217.4" fill="none" stroke="#ffe34d" stroke-width="10" stroke-linecap="round"/>
+<circle cx="354.2" cy="261.4" r="9" fill="#ff7a5a"/><circle cx="415.8" cy="261.4" r="9" fill="#ff7a5a"/>
+<circle cx="515" cy="230" r="92" fill="url(#g)" stroke="#2a6e10" stroke-width="8"/>
+<path d="M464.4 211.6 Q515 179.4 565.6 211.6" fill="none" stroke="#ffe34d" stroke-width="10" stroke-linecap="round"/>
+<circle cx="482.8" cy="257.6" r="9" fill="#ff7a5a"/><circle cx="547.2" cy="257.6" r="9" fill="#ff7a5a"/>
+<path d="M640 120 C655 70 690 40 730 25 M700 125 C715 80 760 55 800 50" stroke="#2a6e10" stroke-width="9" stroke-linecap="round" fill="none"/><circle cx="730" cy="25" r="14" fill="#ff4fa0" stroke="#2a6e10" stroke-width="5"/><circle cx="800" cy="50" r="14" fill="#ff4fa0" stroke="#2a6e10" stroke-width="5"/>
+<circle cx="690" cy="235" r="115" fill="url(#g)" stroke="#2a6e10" stroke-width="8"/>
+<circle cx="650" cy="205" r="30" fill="#fff" stroke="#2a6e10" stroke-width="5"/><circle cx="728" cy="205" r="30" fill="#fff" stroke="#2a6e10" stroke-width="5"/><circle cx="660" cy="208" r="14" fill="#111"/><circle cx="738" cy="208" r="14" fill="#111"/><circle cx="665" cy="202" r="5" fill="#fff"/><circle cx="743" cy="202" r="5" fill="#fff"/>
+<path d="M640 270 Q690 320 745 270" fill="none" stroke="#2a6e10" stroke-width="9" stroke-linecap="round"/><circle cx="625" cy="262" r="14" fill="#ff7a5a" opacity=".8"/><circle cx="760" cy="262" r="14" fill="#ff7a5a" opacity=".8"/>
+</svg>

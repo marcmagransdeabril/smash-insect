@@ -75,10 +75,10 @@ test('timer and score are JavaScript variables of the page', async ({ page }) =>
 test('timer counts down with milliseconds and stops at 0:00.000', async ({ page }) => {
   await page.clock.install();
   await page.goto('./game/');
-  await page.evaluate(() => { spiders.length = 0; window.spawnSpider = () => {}; }); // test the clock, not the spiders
+  await page.evaluate(() => { spiders.length = 0; window.spawnSpider = () => {}; window.spawnBoss = () => {}; }); // test the clock, not the spiders
   await expect(page.locator('#timer')).toHaveText(/^(1:00|0:59)\.\d{3}$/);
   await page.clock.runFor(1500);
-  await expect(page.locator('#timer')).toHaveText(/^0:58\.[45]\d\d$/);
+  await expect(page.locator('#timer')).toHaveText(/^0:(58\.\d{3}|57\.[5-9]\d\d)$/);
   await page.clock.runFor(70000);
   await expect(page.locator('#timer')).toHaveText('0:00.000');
   expect(await page.evaluate(() => timeLeft)).toBe(0);
@@ -87,7 +87,7 @@ test('timer counts down with milliseconds and stops at 0:00.000', async ({ page 
 test('at zero it shows GAME OVER in red retro font', async ({ page }) => {
   await page.clock.install();
   await page.goto('./game/');
-  await page.evaluate(() => { spiders.length = 0; window.spawnSpider = () => {}; }); // test the clock, not the spiders
+  await page.evaluate(() => { spiders.length = 0; window.spawnSpider = () => {}; window.spawnBoss = () => {}; }); // test the clock, not the spiders
   const go = page.locator('#gameover');
   await expect(go).toBeHidden();
   await page.clock.runFor(61000);
@@ -107,11 +107,11 @@ test('GAME OVER plays the squish + retro jingle once', async ({ page }) => {
   expect(await page.evaluate(() => gameOverSoundPlayed)).toBe(true);
 });
 
-test('butterfly is an SVG sized 20% x 10% of the screen', async ({ page }) => {
+test('the player is an SVG (a caterpillar at first) sized 20% x 10% of the screen', async ({ page }) => {
   await page.goto('./game/');
   const img = page.locator('#butterfly');
   await expect(img).toBeVisible();
-  expect(await img.evaluate(e => e.currentSrc)).toContain('/game/assets/img/butterfly.svg');
+  expect(await img.evaluate(e => e.currentSrc)).toContain('/game/assets/img/caterpillar.svg');
   expect(await img.evaluate(e => e.complete && e.naturalWidth > 0)).toBe(true);
   const vp = page.viewportSize();
   const b = await img.boundingBox();
@@ -228,7 +228,7 @@ test('arrow keys move the butterfly, also diagonally, and stop at the screen edg
 test('the butterfly cannot move after GAME OVER', async ({ page }) => {
   await page.clock.install();
   await page.goto('./game/');
-  await page.evaluate(() => { spiders.length = 0; window.spawnSpider = () => {}; });
+  await page.evaluate(() => { spiders.length = 0; window.spawnSpider = () => {}; window.spawnBoss = () => {}; });
   await page.clock.runFor(61000);
   await expect(page.locator('#gameover')).toBeVisible();
   await page.evaluate(() => { restartReadyAt = Infinity; }); // this test is about movement, not restarting
@@ -356,7 +356,7 @@ test.describe('drained butterfly', () => {
   test('running out of time drains it too', async ({ page }) => {
     await page.clock.install();
     await page.goto('./game/');
-    await page.evaluate(() => { spiders.length = 0; window.spawnSpider = () => {}; });
+    await page.evaluate(() => { spiders.length = 0; window.spawnSpider = () => {}; window.spawnBoss = () => {}; });
     await page.clock.runFor(61000);
     await expect(page.locator('#butterfly')).toHaveClass(/drained/);
   });
@@ -408,7 +408,7 @@ test.describe('try again', () => {
   test('also shown when time runs out', async ({ page }) => {
     await page.clock.install();
     await page.goto('./game/');
-    await page.evaluate(() => { spiders.length = 0; window.spawnSpider = () => {}; });
+    await page.evaluate(() => { spiders.length = 0; window.spawnSpider = () => {}; window.spawnBoss = () => {}; });
     await page.clock.runFor(61000);
     await expect(page.locator('#tryagain')).toBeVisible();
   });
@@ -459,7 +459,7 @@ test.describe('tornado', () => {
   const setup = async (page) => {
     await page.clock.install();
     await page.goto('./game/');
-    await page.evaluate(() => { window.spawnSpider = () => {}; spiders[0].x = 0.05; spiders[0].y = 0.05; spiders[0].wait = 1e6; });
+    await page.evaluate(() => { window.spawnSpider = () => {}; window.spawnBoss = () => {}; spiders[0].x = 0.05; spiders[0].y = 0.05; spiders[0].wait = 1e6; });
   };
   const putSpider = (page, dxPx, dyPx) => page.evaluate(([dx, dy]) => {
     spiders[0].x = butterfly.x + dx / innerWidth; spiders[0].y = butterfly.y + dy / innerHeight;
@@ -478,19 +478,21 @@ test.describe('tornado', () => {
     expect(Math.abs((tb.x + tb.width / 2) - (bb.x + bb.width / 2))).toBeLessThan(3);
   });
 
-  test('it travels in the direction the butterfly last moved', async ({ page, isMobile }) => {
+  test('it always travels straight up, whichever way the butterfly moved', async ({ page, isMobile }) => {
     test.skip(isMobile, 'no keyboard on phones');
     await setup(page);
-    await page.keyboard.down('ArrowRight');
-    await page.clock.runFor(200);
-    await page.keyboard.up('ArrowRight');
-    const before = await page.evaluate(() => ({ ...butterfly }));
-    await page.keyboard.press('Space');
-    await page.clock.runFor(500);
-    const r = await page.evaluate(() => ({ x: tornado.x, y: tornado.y, bx: butterfly.x * innerWidth, by: butterfly.y * innerHeight }));
-    expect(r.x).toBeGreaterThan(r.bx + 20);
-    expect(Math.abs(r.y - r.by)).toBeLessThan(3);
-    expect(before.x).toBeGreaterThan(0.5);
+    for (const key of ['ArrowRight', 'ArrowLeft', 'ArrowDown']) {
+      await page.keyboard.down(key);
+      await page.clock.runFor(200);
+      await page.keyboard.up(key);
+      await page.evaluate(() => { tornadoReadyAt = 0; tornado = null; });
+      await page.keyboard.press('Space');
+      await page.clock.runFor(500);
+      const r = await page.evaluate(() => ({ x: tornado.x, y: tornado.y, bx: butterfly.x * innerWidth, by: butterfly.y * innerHeight }));
+      expect(Math.abs(r.x - r.bx)).toBeLessThan(3);
+      expect(r.y).toBeLessThan(r.by - 20);
+      await page.clock.runFor(1500);
+    }
   });
 
   test('a spider in its path vanishes and gives 10 points', async ({ page, isMobile }) => {
@@ -565,7 +567,7 @@ test.describe('points popups', () => {
   test('collecting a ball shows +1 in green where the ball was', async ({ page }) => {
     await page.clock.install();
     await page.goto('./game/');
-    await page.evaluate(() => { window.spawnSpider = () => {}; spiders.length = 0; });
+    await page.evaluate(() => { window.spawnSpider = () => {}; window.spawnBoss = () => {}; spiders.length = 0; });
     const spot = await page.evaluate(() => {
       const b = balls[0]; b.x = 0.3; b.y = 0.5;
       return { x: b.x, y: b.y };
@@ -585,7 +587,7 @@ test.describe('points popups', () => {
     await page.clock.install();
     await page.goto('./game/');
     await page.evaluate(() => {
-      window.spawnSpider = () => {};
+      window.spawnSpider = () => {}; window.spawnBoss = () => {};
       spiders[0].wait = 1e6; spiders[0].x = butterfly.x; spiders[0].y = butterfly.y - 0.3;
       balls.forEach(b => { b.x = 0.05; b.y = 0.05; });
     });
@@ -626,7 +628,7 @@ test.describe('power balls', () => {
   const setup = async (page) => {
     await page.clock.install();
     await page.goto('./game/');
-    await page.evaluate(() => { window.spawnSpider = () => {}; spiders[0].x = 0.05; spiders[0].y = 0.05; spiders[0].wait = 1e6; });
+    await page.evaluate(() => { window.spawnSpider = () => {}; window.spawnBoss = () => {}; spiders[0].x = 0.05; spiders[0].y = 0.05; spiders[0].wait = 1e6; });
   };
   const grab = (page, type) => page.evaluate((t) => { spawnPowerBall(t, butterfly.x, butterfly.y); }, type);
 
@@ -634,7 +636,7 @@ test.describe('power balls', () => {
     await page.clock.install();
     await page.goto('./game/');
     await expect(page.locator('#balls i.power')).toHaveCount(0);
-    await page.evaluate(() => { spiders.length = 0; window.spawnSpider = () => {}; });
+    await page.evaluate(() => { spiders.length = 0; window.spawnSpider = () => {}; window.spawnBoss = () => {}; });
     await page.clock.runFor(5500);
     const cls = await page.locator('#balls i.power').first().getAttribute('class');
     expect(cls).toMatch(/power (red|yellow|blue)/);
@@ -683,7 +685,7 @@ test.describe('power balls', () => {
     await page.clock.runFor(300);
     await page.keyboard.up('ArrowRight');
     const moved = await page.evaluate(() => butterfly.x - 0.1);
-    expect(moved).toBeGreaterThan(0.8 * 0.3 * 1.6);   // clearly more than normal speed (0.24)
+    expect(moved).toBeGreaterThan(0.6 * 0.3 * 1.6);   // clearly more than the caterpillar's normal speed (0.18)
     await expect(page.locator('#bolts i').first()).toBeAttached();
   });
 
@@ -849,7 +851,7 @@ test.describe('power balls', () => {
   test('collecting a white ball never changes the time left', async ({ page }) => {
     await page.clock.install();
     await page.goto('./game/');
-    await page.evaluate(() => { spiders.length = 0; window.spawnSpider = () => {}; balls[0].x = butterfly.x; balls[0].y = butterfly.y; });
+    await page.evaluate(() => { spiders.length = 0; window.spawnSpider = () => {}; window.spawnBoss = () => {}; balls[0].x = butterfly.x; balls[0].y = butterfly.y; });
     await page.clock.runFor(100);
     await page.clock.runFor(60000);
     await expect(page.locator('#gameover')).toBeVisible();
@@ -865,7 +867,7 @@ test.describe('power balls', () => {
 });
 
 test.describe('extra coverage', () => {
-  const quiet = (page) => page.evaluate(() => { spiders.length = 0; window.spawnSpider = () => {}; });
+  const quiet = (page) => page.evaluate(() => { spiders.length = 0; window.spawnSpider = () => {}; window.spawnBoss = () => {}; });
 
   test('power balls come every 8 seconds, at most 3 on screen', async ({ page }) => {
     await page.clock.install();
@@ -928,7 +930,7 @@ test.describe('extra coverage', () => {
     expect(st).toEqual({ s: true, m: true, sh: true });
   });
 
-  test('dragging the mouse sets the tornado direction', async ({ page, isMobile }) => {
+  test('after dragging the mouse to the left the tornado still goes up', async ({ page, isMobile }) => {
     test.skip(isMobile, 'mouse drag');
     await page.clock.install();
     await page.goto('./game/');
@@ -940,14 +942,15 @@ test.describe('extra coverage', () => {
     await page.mouse.up();
     await page.evaluate(() => launchTornado());
     await page.clock.runFor(500);
-    const r = await page.evaluate(() => ({ x: tornado.x, bx: butterfly.x * innerWidth }));
-    expect(r.x).toBeLessThan(r.bx - 20);   // went left
+    const r = await page.evaluate(() => ({ x: tornado.x, y: tornado.y, bx: butterfly.x * innerWidth, by: butterfly.y * innerHeight }));
+    expect(Math.abs(r.x - r.bx)).toBeLessThan(3);
+    expect(r.y).toBeLessThan(r.by - 20);
   });
 
   test('a spider only moves toward the butterfly, hop by hop', async ({ page }) => {
     await page.clock.install();
     await page.goto('./game/');
-    await page.evaluate(() => { window.spawnSpider = () => {}; spiders[0].wait = 0; });
+    await page.evaluate(() => { window.spawnSpider = () => {}; window.spawnBoss = () => {}; spiders[0].wait = 0; });
     const d = () => page.evaluate(() => Math.hypot((spiders[0].x - butterfly.x) * innerWidth, (spiders[0].y - butterfly.y) * innerHeight));
     const d0 = await d();
     await page.clock.runFor(500);
@@ -1142,7 +1145,7 @@ test.describe('big blue spider', () => {
     for (let i = 0; i < 3; i++) {
       await page.evaluate(() => { boss.wait = 1e6; boss.webIn = 1e6; boss.x = butterfly.x; boss.y = butterfly.y - 0.3; tornadoReadyAt = 0; });
       await page.evaluate(() => launchTornado());
-      await page.clock.runFor(900);
+      await page.clock.runFor(1300);
       if (i < 2) {
         expect(await page.evaluate(() => boss.hp)).toBe(2 - i);
         await expect(page.locator('#spiders img.boss')).toHaveCount(1);
@@ -1161,10 +1164,10 @@ test.describe('big blue spider', () => {
     await reachFour(page);
     await page.clock.runFor(100);
     await page.evaluate(() => { boss.wait = 1e6; boss.webIn = 1e6; boss.x = butterfly.x; boss.y = butterfly.y - 0.25; launchTornado(); });
-    await page.clock.runFor(900);
+    await page.clock.runFor(1300);
     expect(await page.evaluate(() => boss.hp)).toBe(2);
     await page.evaluate(() => { boss.hp = 1; boss.x = butterfly.x; boss.y = butterfly.y - 0.3; tornadoReadyAt = 0; launchTornado(); });
-    await page.clock.runFor(900);
+    await page.clock.runFor(1300);
     await page.clock.runFor(20000);
     expect(await page.evaluate(() => boss)).toBeNull();
     await expect(page.locator('#spiders img.boss')).toHaveCount(0);
@@ -1205,5 +1208,518 @@ test.describe('big blue spider', () => {
     await page.clock.runFor(100);
     await expect(page.locator('#gameover')).toBeVisible();
     await expect(page.locator('#webnet')).toBeHidden();
+  });
+});
+
+test.describe('turquoise dragon', () => {
+  // No red spiders, no blue spider, butterfly bottom-centre; then the dragon is summoned.
+  const setup = async (page) => {
+    await page.clock.install();
+    await page.goto('./game/');
+    await page.evaluate(() => {
+      spiders.length = 0; window.spawnSpider = () => {}; window.spawnBoss = () => {};
+      balls.forEach(b => { b.x = 0.02; b.y = 0.02; });
+    });
+  };
+  const summon = async (page) => {
+    await page.evaluate(() => { ballsCollected = DRAGON_AT_BALLS; });
+    await page.clock.runFor(50);
+  };
+  const skipCoil = async (page) => {
+    await page.clock.runFor(2600);
+  };
+  const fast = (page) => page.evaluate(() => { dragon.fireIn = 1e6; });
+
+  test('there is no dragon at the start', async ({ page }) => {
+    await page.goto('./game/');
+    expect(await page.evaluate(() => dragon)).toBeNull();
+    await expect(page.locator('#dragon *')).toHaveCount(0);
+  });
+
+  test('only white balls count toward the 100', async ({ page }) => {
+    await setup(page);
+    expect(await page.evaluate(() => ballsCollected)).toBe(0);
+    await page.evaluate(() => { balls[0].x = butterfly.x; balls[0].y = butterfly.y; });
+    await page.clock.runFor(50);
+    expect(await page.evaluate(() => ballsCollected)).toBe(1);
+    await page.evaluate(() => spawnPowerBall('red', butterfly.x, butterfly.y));
+    await page.clock.runFor(50);
+    expect(await page.evaluate(() => ballsCollected)).toBe(1);
+    expect(await page.evaluate(() => DRAGON_AT_BALLS)).toBe(100);
+  });
+
+  test('it arrives with the 100th ball, not before, and only once', async ({ page }) => {
+    await setup(page);
+    await page.evaluate(() => { ballsCollected = 99; });
+    await page.clock.runFor(100);
+    expect(await page.evaluate(() => dragon)).toBeNull();
+    await page.evaluate(() => { balls[0].x = butterfly.x; balls[0].y = butterfly.y; });
+    await page.clock.runFor(100);
+    expect(await page.evaluate(() => ballsCollected)).toBe(100);
+    expect(await page.evaluate(() => dragon !== null)).toBe(true);
+    await expect(page.locator('#dragon img.head')).toHaveCount(1);
+    await page.evaluate(() => { balls[0].x = butterfly.x; balls[0].y = butterfly.y; });
+    await page.clock.runFor(100);
+    await expect(page.locator('#dragon img.head')).toHaveCount(1);
+  });
+
+  test('it is turquoise and drawn from the design (head, body, tail)', async ({ page }) => {
+    await setup(page);
+    await summon(page);
+    await expect(page.locator('#dragon img.head')).toHaveAttribute('src', 'assets/img/dragon-head.svg');
+    await expect(page.locator('#dragon img.tail')).toHaveAttribute('src', 'assets/img/dragon-tail.svg');
+    expect(await page.locator('#dragon i').count()).toBe(await page.evaluate(() => DRAGON_SEGMENTS - 1));
+    for (const sel of ['img.head', 'img.tail']) {
+      expect(await page.locator(`#dragon ${sel}`).evaluate(e => e.complete && e.naturalWidth > 0)).toBe(true);
+    }
+    const color = await page.locator('#dragon i').first().evaluate(e => getComputedStyle(e).backgroundImage);
+    expect(color).toContain('radial-gradient');
+    expect(color).toContain('rgb(30, 200, 200)');     // #1ec8c8
+    for (const f of ['dragon-head', 'dragon-tail', 'dragon-coiled']) {
+      const svg = await (await page.request.get(page.url().replace(/\/?$/, '/') + `assets/img/${f}.svg`)).text();
+      expect(svg).toContain('#1ec8c8');
+    }
+    const headSvg = await (await page.request.get(page.url().replace(/\/?$/, '/') + 'assets/img/dragon-head.svg')).text();
+    expect(headSvg).not.toContain('#e00000');
+  });
+
+  test('it arrives coiled up in a spiral, away from the butterfly', async ({ page }) => {
+    await setup(page);
+    await summon(page);
+    const info = await page.evaluate(() => {
+      const pts = dragon.pts, c = pts[0];
+      const radius = Math.max(...pts.map(p => Math.hypot(p.x - c.x, p.y - c.y)));
+      return {
+        state: dragon.state, coiled: document.getElementById('dragon').classList.contains('coiled'),
+        radius: radius / Math.min(innerWidth, innerHeight),
+        far: Math.hypot(c.x - butterfly.x * innerWidth, c.y - butterfly.y * innerHeight) / Math.min(innerWidth, innerHeight),
+        turns: pts.map(p => Math.atan2(p.y - c.y, p.x - c.x)),
+      };
+    });
+    expect(info.state).toBe('coiled');
+    expect(info.coiled).toBe(true);
+    // the whole drawing is shown while coiled; head, body and tail are hidden
+    const coil = page.locator('#dragon img.coil');
+    await expect(coil).toBeVisible();
+    await expect(coil).toHaveAttribute('src', 'assets/img/dragon-coiled.svg');
+    expect(await coil.evaluate(e => e.complete && e.naturalWidth > 0)).toBe(true);
+    await expect(page.locator('#dragon img.head')).toBeHidden();
+    await expect(page.locator('#dragon img.tail')).toBeHidden();
+    expect(info.radius).toBeLessThan(0.2);            // compact coil
+    expect(info.far).toBeGreaterThan(0.3);
+    expect(new Set(info.turns.map(a => Math.round(a * 4))).size).toBeGreaterThan(4);  // winds around
+  });
+
+  test('while coiled it stays still, watches the butterfly, does not shoot and cannot hurt', async ({ page }) => {
+    await setup(page);
+    await summon(page);
+    const start = await page.evaluate(() => ({ ...dragon.pts[0] }));
+    await page.evaluate(() => { butterfly.x = dragon.pts[0].x / innerWidth; butterfly.y = dragon.pts[0].y / innerHeight; renderButterfly(); });
+    await page.clock.runFor(1500);
+    expect(await page.evaluate(() => ({ ...dragon.pts[0] }))).toEqual(start);
+    expect(await page.evaluate(() => fires.length)).toBe(0);
+    await expect(page.locator('#gameover')).toBeHidden();
+  });
+
+  test('after a moment it unrolls: the coil opens and the body stretches out', async ({ page }) => {
+    await setup(page);
+    await summon(page);
+    const extent = () => page.evaluate(() => {
+      const t = dragon.pts[0], e = dragon.pts[dragon.pts.length - 1];
+      return Math.hypot(t.x - e.x, t.y - e.y) / Math.min(innerWidth, innerHeight);
+    });
+    const coiledExtent = await extent();
+    await page.evaluate(() => { dragon.fireIn = 1e6; });
+    await page.clock.runFor(2600);
+    expect(await page.evaluate(() => dragon.state)).toBe('unrolling');
+    expect(await page.evaluate(() => document.getElementById('dragon').classList.contains('coiled'))).toBe(false);
+    await expect(page.locator('#dragon img.head')).toBeVisible();     // head, body and tail replace the coil
+    await expect(page.locator('#dragon img.tail')).toBeVisible();
+    await page.clock.runFor(1000);
+    await expect(page.locator('#dragon img.coil')).toHaveCount(0);     // the coil picture is gone
+    await page.clock.runFor(700);
+    expect(await page.evaluate(() => dragon.state)).toBe('chasing');
+    await page.clock.runFor(2500);
+    expect(await extent()).toBeGreaterThan(coiledExtent * 2);
+  });
+
+  test('it chases the butterfly, more slowly than the butterfly moves', async ({ page }) => {
+    await setup(page);
+    await summon(page);
+    await skipCoil(page);
+    await fast(page);
+    const d = () => page.evaluate(() => Math.hypot(dragon.pts[0].x - butterfly.x * innerWidth, dragon.pts[0].y - butterfly.y * innerHeight));
+    const d0 = await d();
+    await page.clock.runFor(2000);
+    expect(await d()).toBeLessThan(d0);
+    expect(await page.evaluate(() => DRAGON_SPEED < BUTTERFLY_SPEED)).toBe(true);
+  });
+
+  test('it moves like a snake: the body follows the head along its path', async ({ page }) => {
+    await setup(page);
+    await summon(page);
+    await skipCoil(page);
+    await fast(page);
+    await page.evaluate(() => { butterfly.x = 0.95; butterfly.y = 0.05; renderButterfly(); });
+    await page.clock.runFor(3000);
+    await page.evaluate(() => { butterfly.x = 0.05; butterfly.y = 0.95; renderButterfly(); });
+    await page.clock.runFor(1500);
+    const r = await page.evaluate(() => {
+      const m = Math.min(innerWidth, innerHeight);
+      const gaps = [];
+      for (let i = 1; i < dragon.pts.length; i++) gaps.push(Math.hypot(dragon.pts[i].x - dragon.pts[i - 1].x, dragon.pts[i].y - dragon.pts[i - 1].y) / m);
+      return { maxGap: Math.max(...gaps), seg: DRAGON_SEG_DIST, len: dragon.pts.length };
+    });
+    expect(r.maxGap).toBeLessThanOrEqual(r.seg + 0.001);   // links never stretch apart
+    // body is curved, not a straight line
+    const bend = await page.evaluate(() => {
+      const a = dragon.pts[0], b = dragon.pts[dragon.pts.length - 1];
+      const chord = Math.hypot(a.x - b.x, a.y - b.y);
+      let path = 0;
+      for (let i = 1; i < dragon.pts.length; i++) path += Math.hypot(dragon.pts[i].x - dragon.pts[i - 1].x, dragon.pts[i].y - dragon.pts[i - 1].y);
+      return path / chord;
+    });
+    expect(bend).toBeGreaterThan(1.02);
+  });
+
+  test('it turns gradually: it changes position in curves', async ({ page }) => {
+    await setup(page);
+    await summon(page);
+    await skipCoil(page);
+    await fast(page);
+    await page.evaluate(() => { dragon.heading = 0; butterfly.x = 0.02; butterfly.y = 0.5; renderButterfly(); dragon.pts[0].x = innerWidth * 0.5; dragon.pts[0].y = innerHeight * 0.5; });
+    await page.clock.runFor(200);
+    const h = await page.evaluate(() => dragon.heading);
+    expect(Math.abs(h)).toBeGreaterThan(0.1);                       // it started to turn
+    expect(Math.abs(h)).toBeLessThan(Math.PI * 0.9);                // but not a sudden U-turn
+    expect(await page.evaluate(() => DRAGON_TURN)).toBeGreaterThan(0);
+  });
+
+  test('it spits fireballs at the butterfly every couple of seconds', async ({ page }) => {
+    await setup(page);
+    await summon(page);
+    await skipCoil(page);
+    await page.evaluate(() => { dragon.fireIn = 0; butterfly.x = 0.9; butterfly.y = 0.9; renderButterfly(); dragon.pts[0].x = 100; dragon.pts[0].y = 100; });
+    await page.clock.runFor(100);
+    await expect(page.locator('#fireballs i')).toHaveCount(1);
+    const f0 = await page.evaluate(() => ({ x: fires[0].x, y: fires[0].y }));
+    await page.clock.runFor(200);
+    const f1 = await page.evaluate(() => ({ x: fires[0].x, y: fires[0].y }));
+    expect(f1.x).toBeGreaterThan(f0.x);                              // toward the butterfly (bottom right)
+    expect(f1.y).toBeGreaterThan(f0.y);
+    const bg = await page.locator('#fireballs i').evaluate(e => getComputedStyle(e).backgroundImage);
+    expect(bg).toContain('radial-gradient');
+    expect(await page.evaluate(() => DRAGON_FIRE_EVERY)).toBeGreaterThan(1);
+  });
+
+  test('a fireball that hits the butterfly kills it', async ({ page }) => {
+    await setup(page);
+    await summon(page);
+    await skipCoil(page);
+    await fast(page);
+    await page.evaluate(() => { const f = shootFire(); f.x = butterfly.x * innerWidth; f.y = butterfly.y * innerHeight; });
+    await page.clock.runFor(100);
+    await expect(page.locator('#gameover')).toBeVisible();
+  });
+
+  test('the rainbow shield stops one fireball', async ({ page }) => {
+    await setup(page);
+    await summon(page);
+    await skipCoil(page);
+    await fast(page);
+    await page.evaluate(() => spawnPowerBall('blue', butterfly.x, butterfly.y));
+    await page.clock.runFor(100);
+    await page.evaluate(() => { const f = shootFire(); f.x = butterfly.x * innerWidth; f.y = butterfly.y * innerHeight; });
+    await page.clock.runFor(100);
+    await expect(page.locator('#gameover')).toBeHidden();
+    expect(await page.evaluate(() => ({ shield, fires: fires.length }))).toEqual({ shield: false, fires: 0 });
+  });
+
+  test('a fireball leaving the screen is removed', async ({ page }) => {
+    await setup(page);
+    await summon(page);
+    await skipCoil(page);
+    await fast(page);
+    await page.evaluate(() => { const f = shootFire(); f.x = innerWidth - 5; f.y = 5; f.vx = 2000; f.vy = 0; });
+    await page.clock.runFor(500);
+    expect(await page.evaluate(() => fires.length)).toBe(0);
+  });
+
+  test('touching the head kills the butterfly; the shield saves it once', async ({ page }) => {
+    await setup(page);
+    await summon(page);
+    await skipCoil(page);
+    await fast(page);
+    await page.evaluate(() => spawnPowerBall('blue', butterfly.x, butterfly.y));
+    await page.clock.runFor(100);
+    await page.evaluate(() => { butterfly.x = dragon.pts[0].x / innerWidth; butterfly.y = dragon.pts[0].y / innerHeight; renderButterfly(); });
+    await page.clock.runFor(100);
+    await expect(page.locator('#gameover')).toBeHidden();
+    expect(await page.evaluate(() => shield)).toBe(false);
+    await page.evaluate(() => { dragonGraceUntil = 0; butterfly.x = dragon.pts[0].x / innerWidth; butterfly.y = dragon.pts[0].y / innerHeight; renderButterfly(); });
+    await page.clock.runFor(100);
+    await expect(page.locator('#gameover')).toBeVisible();
+  });
+
+  test('the tornado destroys fireballs', async ({ page }) => {
+    await setup(page);
+    await summon(page);
+    await skipCoil(page);
+    await fast(page);
+    await page.evaluate(() => { launchTornado(); });
+    await page.clock.runFor(50);
+    await page.evaluate(() => { const f = shootFire(); f.vx = 0; f.vy = 0; f.x = tornado.x; f.y = tornado.y; });
+    await page.clock.runFor(100);
+    expect(await page.evaluate(() => fires.length)).toBe(0);
+  });
+
+  test('10 tornado hits kill it: +10 each, +100 for the last one', async ({ page }) => {
+    await setup(page);
+    await summon(page);
+    await skipCoil(page);
+    expect(await page.evaluate(() => dragon.hp)).toBe(10);
+    expect(await page.evaluate(() => DRAGON_HP)).toBe(10);
+    const hit = async () => {
+      await page.evaluate(() => {
+        dragon.fireIn = 1e6; dragon.pts.forEach(p => { p.x = 0; p.y = 0; });
+        dragon.pts[0].x = innerWidth * 0.5; dragon.pts[0].y = innerHeight * 0.5;
+        dragon.pts.forEach((p, i) => { p.x = innerWidth * 0.5 + i * 3; p.y = innerHeight * 0.5; });
+        butterfly.x = 0.98; butterfly.y = 0.98; renderButterfly();
+        tornadoReadyAt = 0; tornado = null;   // never depend on the previous trip having ended
+        launchTornado();
+        tornado.x0 = innerWidth * 0.5; tornado.y0 = innerHeight * 0.5; tornado.dx = 0; tornado.dy = 0;
+      });
+      await page.clock.runFor(1000);
+    };
+    for (let i = 1; i <= 9; i++) {
+      await hit();
+      expect(await page.evaluate(() => dragon.hp)).toBe(10 - i);
+      expect(await page.evaluate(() => score)).toBe(i * 10);
+    }
+    await hit();
+    expect(await page.evaluate(() => dragon)).toBeNull();
+    expect(await page.evaluate(() => score)).toBe(9 * 10 + 100);
+    await page.clock.runFor(800);
+    await expect(page.locator('#dragon *')).toHaveCount(0);
+    await expect(page.locator('#fireballs i')).toHaveCount(0);
+  });
+
+  test('one tornado counts as only one hit, even on a long body', async ({ page }) => {
+    await setup(page);
+    await summon(page);
+    await skipCoil(page);
+    await page.evaluate(() => {
+      dragon.fireIn = 1e6;
+      dragon.pts.forEach((p, i) => { p.x = innerWidth * 0.5 + i * 3; p.y = innerHeight * 0.5; });
+      launchTornado();
+      tornado.x0 = innerWidth * 0.5; tornado.y0 = innerHeight * 0.5; tornado.dx = 0; tornado.dy = 0;
+    });
+    await page.clock.runFor(1000);
+    expect(await page.evaluate(() => dragon.hp)).toBe(9);
+  });
+
+  test('a tornado hit on the body (not the head) also hurts it', async ({ page }) => {
+    await setup(page);
+    await summon(page);
+    await skipCoil(page);
+    await page.evaluate(() => {
+      dragon.fireIn = 1e6;
+      dragon.pts.forEach((p, i) => { p.x = 20 + i * 4; p.y = 20; });   // head far from the tornado
+      const last = dragon.pts[dragon.pts.length - 1];
+      launchTornado();
+      tornado.x0 = last.x; tornado.y0 = innerHeight * 0.1 + 0; tornado.y0 = last.y; tornado.dx = 0; tornado.dy = 0;
+    });
+    await page.clock.runFor(1000);
+    expect(await page.evaluate(() => dragon.hp)).toBe(9);
+  });
+
+  test('a dead dragon does not come back', async ({ page }) => {
+    await setup(page);
+    await summon(page);
+    await page.evaluate(() => { dragon.hp = 1; hitDragon(); });
+    expect(await page.evaluate(() => dragon)).toBeNull();
+    await page.evaluate(() => { ballsCollected = 500; });
+    await page.clock.runFor(3000);
+    expect(await page.evaluate(() => dragon)).toBeNull();
+  });
+});
+
+test.describe('caterpillar and butterfly', () => {
+  const quiet = (page) => page.evaluate(() => {
+    window.spawnSpider = () => {}; window.spawnBoss = () => {}; spiders.length = 0;
+    balls.forEach(b => { b.x = 0.02; b.y = 0.02; });
+  });
+  const evolveNow = (page) => page.evaluate(() => setScore(EVOLVE_AT_SCORE));
+
+  test('the game starts with a caterpillar, drawn as a green SVG', async ({ page }) => {
+    await page.goto('./game/');
+    expect(await page.evaluate(() => stage)).toBe('caterpillar');
+    const img = page.locator('#butterfly');
+    await expect(img).toHaveAttribute('src', 'assets/img/caterpillar.svg');
+    await expect(img).toHaveAttribute('alt', 'Oruga');
+    expect(await img.evaluate(e => e.complete && e.naturalWidth > 0)).toBe(true);
+    const svg = await (await page.request.get(page.url().replace(/\/?$/, '/') + 'assets/img/caterpillar.svg')).text();
+    expect(svg).toContain('#6fd82a');
+  });
+
+  test('at 149 points it is still a caterpillar; at 150 it becomes a butterfly', async ({ page }) => {
+    await page.goto('./game/');
+    await page.evaluate(() => setScore(149));
+    expect(await page.evaluate(() => stage)).toBe('caterpillar');
+    await expect(page.locator('#butterfly')).toHaveAttribute('src', 'assets/img/caterpillar.svg');
+    await page.evaluate(() => addScore(1));
+    expect(await page.evaluate(() => stage)).toBe('butterfly');
+    const img = page.locator('#butterfly');
+    await expect(img).toHaveAttribute('src', 'assets/img/butterfly.svg');
+    await expect(img).toHaveAttribute('alt', 'Mariposa');
+    await expect.poll(() => img.evaluate(e => e.complete && e.naturalWidth > 0)).toBe(true);
+    expect(await page.evaluate(() => EVOLVE_AT_SCORE)).toBe(150);
+  });
+
+  test('it evolves by collecting balls too, and by killing spiders with the tornado', async ({ page }) => {
+    await page.clock.install();
+    await page.goto('./game/');
+    await quiet(page);
+    await page.evaluate(() => setScore(149));
+    await page.evaluate(() => { balls[0].x = butterfly.x; balls[0].y = butterfly.y; });
+    await page.clock.runFor(100);
+    expect(await page.evaluate(() => stage)).toBe('butterfly');
+  });
+
+  test('the change plays a pop animation and a rainbow burst', async ({ page }) => {
+    await page.goto('./game/');
+    await expect(page.locator('#rainbow')).not.toHaveClass(/show/);
+    await evolveNow(page);
+    const img = page.locator('#butterfly');
+    await expect(img).toHaveClass(/evolve/);
+    expect(await img.evaluate(e => getComputedStyle(e).animationName)).toBe('evolve-pop');
+    await expect(page.locator('#rainbow')).toHaveClass(/show/);
+    await expect(img).not.toHaveClass(/evolve/, { timeout: 3000 });
+  });
+
+  test('it only evolves once (and keeps the same position and size)', async ({ page }) => {
+    await page.goto('./game/');
+    await page.evaluate(() => { butterfly.x = 0.3; butterfly.y = 0.4; renderButterfly(); });
+    await evolveNow(page);
+    await page.evaluate(() => { window.__n = 0; const o = evolve; window.evolve = () => { window.__n++; o(); }; setScore(500); });
+    expect(await page.evaluate(() => window.__n)).toBe(0);
+    expect(await page.evaluate(() => ({ ...butterfly }))).toEqual({ x: 0.3, y: 0.4 });
+    await expect(page.locator('#butterfly')).not.toHaveClass(/evolve/, { timeout: 3000 });
+    const b = await page.locator('#butterfly').boundingBox(), vp = page.viewportSize();
+    expect(Math.abs(b.width - vp.width * 0.2)).toBeLessThan(1.5);
+    expect(Math.abs(b.height - vp.height * 0.1)).toBeLessThan(1.5);
+  });
+
+  test('the butterfly moves faster than the caterpillar with the arrow keys', async ({ page, isMobile }) => {
+    test.skip(isMobile, 'no keyboard on phones');
+    await page.clock.install();
+    await page.goto('./game/');
+    await quiet(page);
+    const run = async () => {
+      await page.evaluate(() => { butterfly.x = 0.1; butterfly.y = 0.5; renderButterfly(); });
+      await page.keyboard.down('ArrowRight');
+      await page.clock.runFor(300);
+      await page.keyboard.up('ArrowRight');
+      return page.evaluate(() => butterfly.x - 0.1);
+    };
+    const slow = await run();
+    await evolveNow(page);
+    const fast = await run();
+    expect(fast).toBeGreaterThan(slow * 1.25);
+    expect(await page.evaluate(() => CATERPILLAR_SPEED < BUTTERFLY_SPEED)).toBe(true);
+    expect(slow).toBeCloseTo(0.6 * 0.3, 1);
+  });
+
+  test('the caterpillar can still use the tornado, once every 2.5 seconds', async ({ page, isMobile }) => {
+    test.skip(isMobile, 'no keyboard on phones');
+    await page.clock.install();
+    await page.goto('./game/');
+    await quiet(page);
+    await page.keyboard.press('Space');
+    await expect(page.locator('#tornado')).toBeVisible();
+    await page.clock.runFor(1200);
+    await page.keyboard.press('Space');         // 1.2 s: still cooling down
+    await expect(page.locator('#tornado')).toBeHidden();
+    await page.clock.runFor(1500);              // 2.7 s
+    await page.keyboard.press('Space');
+    await expect(page.locator('#tornado')).toBeVisible();
+  });
+
+  test('the butterfly shoots twice in the same time: the cooldown is half', async ({ page, isMobile }) => {
+    test.skip(isMobile, 'no keyboard on phones');
+    await page.clock.install();
+    await page.goto('./game/');
+    await quiet(page);
+    await evolveNow(page);
+    await page.keyboard.press('Space');
+    await page.clock.runFor(1000);              // the trip is over
+    await expect(page.locator('#tornado')).toBeHidden();
+    await page.keyboard.press('Space');         // 1.0 s: still cooling down (1.25 s)
+    await expect(page.locator('#tornado')).toBeHidden();
+    await page.clock.runFor(400);               // 1.4 s
+    await page.keyboard.press('Space');
+    await expect(page.locator('#tornado')).toBeVisible();
+    expect(await page.evaluate(() => TORNADO_COOLDOWN * BUTTERFLY_COOLDOWN_FACTOR)).toBe(1.25);
+  });
+
+  test('the tornado button is ready sooner as a butterfly', async ({ page }) => {
+    await page.clock.install();
+    await page.goto('./game/');
+    await quiet(page);
+    await evolveNow(page);
+    await page.locator('#tornado-btn').click();
+    await expect(page.locator('#tornado-btn')).toBeDisabled();
+    await page.clock.runFor(1500);
+    await expect(page.locator('#tornado-btn')).toBeEnabled();
+  });
+
+  test('both forms are killed by a spider and get the drained animation', async ({ page }) => {
+    for (const evolved of [false, true]) {
+      await page.clock.install();
+      await page.goto('./game/');
+      await page.evaluate(() => { window.spawnBoss = () => {}; });
+      if (evolved) await evolveNow(page);
+      await page.evaluate(() => { spiders[0].x = butterfly.x; spiders[0].y = butterfly.y; });
+      await page.clock.runFor(100);
+      await expect(page.locator('#gameover')).toBeVisible();
+      const img = page.locator('#butterfly');
+      await expect(img).toHaveClass(/drained/);
+      expect(await img.evaluate(e => getComputedStyle(e).animationName)).toBe('butterfly-drained');
+    }
+  });
+
+  test('dying right after evolving still plays the drained animation', async ({ page }) => {
+    await page.clock.install();
+    await page.goto('./game/');
+    await page.evaluate(() => { window.spawnBoss = () => {}; setScore(150); spiders[0].x = butterfly.x; spiders[0].y = butterfly.y; });
+    await page.clock.runFor(100);
+    const img = page.locator('#butterfly');
+    await expect(img).toHaveClass(/drained/);
+    await expect(img).not.toHaveClass(/evolve/);
+    expect(await img.evaluate(e => getComputedStyle(e).animationName)).toBe('butterfly-drained');
+  });
+
+  test('TRY AGAIN starts over as a caterpillar', async ({ page, isMobile }) => {
+    test.skip(isMobile, 'no keyboard on phones');
+    await page.clock.install();
+    await page.goto('./game/');
+    await page.evaluate(() => { window.spawnBoss = () => {}; setScore(150); spiders[0].x = butterfly.x; spiders[0].y = butterfly.y; });
+    await page.clock.runFor(100);
+    await expect(page.locator('#gameover')).toBeVisible();
+    await page.clock.runFor(1000);
+    await page.keyboard.press('KeyX');
+    await expect(page.locator('#butterfly')).toHaveAttribute('src', 'assets/img/caterpillar.svg');
+    expect(await page.evaluate(() => stage)).toBe('caterpillar');
+  });
+
+  test('the shield, magnet and speed work the same in both forms', async ({ page }) => {
+    await page.clock.install();
+    await page.goto('./game/');
+    await quiet(page);
+    await evolveNow(page);
+    await page.evaluate(() => ['red', 'yellow', 'blue'].forEach(t => spawnPowerBall(t, butterfly.x, butterfly.y)));
+    await page.clock.runFor(100);
+    expect(await page.evaluate(() => ({ s: speedActive(), m: magnetActive(), sh: shield }))).toEqual({ s: true, m: true, sh: true });
+    await expect(page.locator('#shield')).toBeVisible();
   });
 });

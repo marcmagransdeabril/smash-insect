@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-10 100 860 690" role="img" aria-label="Cabeza de dragón"><defs>
+  <pattern id="scales" width="34" height="26" patternUnits="userSpaceOnUse">
+    <path d="M0 13 Q17 -2 34 13 M-17 26 Q0 11 17 26 Q34 11 51 26" fill="none" stroke="#0a6f6f" stroke-width="3.2" stroke-linecap="round"/>
+  </pattern>
+  <linearGradient id="shade" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#7ff5f0"/><stop offset=".5" stop-color="#1ec8c8"/><stop offset="1" stop-color="#0d9a9a"/>
+  </linearGradient>
+</defs><g transform="translate(500 520) rotate(-62) translate(-700 -690)"><g id="head" stroke="#0a6f6f" stroke-width="7" stroke-linejoin="round" stroke-linecap="round">
+  <!-- antlers with fingers, like open hands -->
+  <path d="M560 480 L552 385 L455 300 L462 262 L492 258 L555 312 L553 240 L575 188 L612 198 L628 262 L652 330 L662 480 Z" fill="#c4fbf6"/>
+  <path d="M700 500 L706 385 L642 250 L618 192 L642 168 L690 198 L742 300 L772 105 L798 82 L826 110 L806 290 L872 215 L908 205 L903 245 L835 335 L792 500 Z" fill="#c4fbf6"/>
+  <path d="M590 470 L586 560 M628 420 L612 590 M730 400 L722 480" fill="none" stroke-width="5"/>
+  <!-- skull -->
+  <path d="M505 520 C540 440 770 430 800 530 C845 620 800 720 752 800 L560 820 C470 770 465 640 505 520 Z" fill="url(#shade)"/>
+  <!-- crest of wavy hair/fins behind the head -->
+  <path d="M800 540 C860 470 960 470 1060 520 M815 590 C890 540 990 540 1090 600 M820 650 C900 610 990 620 1070 680 M800 700 C870 680 950 700 1010 740" fill="none" stroke-width="6" stroke="#0a6f6f"/>
+  <!-- angry eye and brow -->
+  <path d="M500 720 L560 690 L610 735 M520 680 L545 700 M570 668 L590 700" fill="none" stroke-width="6"/>
+  <path d="M608 765 Q690 685 780 700 Q712 805 608 765 Z" fill="#fff6a8" stroke-width="5"/>
+  <ellipse cx="715" cy="745" rx="20" ry="26" fill="#111" stroke="none" transform="rotate(25 715 745)"/>
+  <path d="M590 735 Q690 660 790 690" fill="none" stroke-width="9"/>
+  <!-- snout and open mouth full of teeth -->
+  <path d="M600 830 L650 790 L840 780 L880 900 L800 930 L700 1030 L650 1000 L610 900 Z" fill="url(#shade)"/>
+  <path d="M655 870 L705 800 L850 790 L835 965 L735 1050 L690 1005 Z" fill="#7a0d0d" stroke="#3a0505"/>
+  <path d="M655 872 L675 838 L690 872 L715 818 L735 868 L765 812 L785 862 L815 808 L845 860" fill="#fff" stroke="#fff" stroke-width="5"/>
+  <path d="M668 930 L688 975 L705 930 L735 990 L752 935 L785 985 L800 940" fill="#fff" stroke="#fff" stroke-width="5"/>
+  <path d="M720 905 Q780 880 825 915 Q790 985 735 1010 Z" fill="#ff7b86" stroke="#b33040" stroke-width="4"/>
+  <circle cx="640" cy="830" r="7" fill="#0a6f6f" stroke="none"/>
+  <path d="M626 905 Q580 900 540 930" fill="none" stroke-width="5"/>
+</g></g></svg>

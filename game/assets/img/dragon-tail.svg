@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100" role="img" aria-label="Cola"><defs>
+  <pattern id="scales" width="34" height="26" patternUnits="userSpaceOnUse">
+    <path d="M0 13 Q17 -2 34 13 M-17 26 Q0 11 17 26 Q34 11 51 26" fill="none" stroke="#0a6f6f" stroke-width="3.2" stroke-linecap="round"/>
+  </pattern>
+  <linearGradient id="shade" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#7ff5f0"/><stop offset=".5" stop-color="#1ec8c8"/><stop offset="1" stop-color="#0d9a9a"/>
+  </linearGradient>
+</defs>
+<path d="M0 30 C60 20 130 30 170 60 C185 70 190 85 196 96 C160 80 120 78 70 72 C40 70 20 70 0 70 Z" fill="url(#shade)" stroke="#0a6f6f" stroke-width="5" stroke-linejoin="round"/>
+<path d="M0 50 C70 50 130 55 180 80" fill="none" stroke="url(#scales)" stroke-width="22" opacity=".8"/>
+<path d="M30 28 L48 4 L60 30 M80 32 L100 8 L110 38 M126 42 L148 20 L150 52" fill="#8ff7f2" stroke="#0a6f6f" stroke-width="5" stroke-linejoin="round"/></svg>

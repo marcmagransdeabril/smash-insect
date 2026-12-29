@@ -27,7 +27,14 @@ function renderButterfly() {
 }
 
 // Movement: arrow keys (continuous) and finger/mouse drag (butterfly follows the pointer).
-const BUTTERFLY_SPEED = 0.8; // screen fractions per second
+// The player starts as a caterpillar (slow). At EVOLVE_AT_SCORE points it becomes a butterfly: faster
+// arrow-key speed and a tornado that recharges twice as fast (two shots in the same time).
+const CATERPILLAR_SPEED = 0.6; // screen fractions per second
+const BUTTERFLY_SPEED = 0.8;
+const EVOLVE_AT_SCORE = 150;
+const BUTTERFLY_COOLDOWN_FACTOR = 0.5;
+let stage = 'caterpillar';
+new Image().src = 'assets/img/butterfly.svg'; // preload, so the change is instant
 const heldKeys = new Set();
 const ARROWS = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'];
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
@@ -75,7 +82,7 @@ function stepMovement(now) {
   const dy = (heldKeys.has('ArrowDown') ? 1 : 0) - (heldKeys.has('ArrowUp') ? 1 : 0);
   if (!dx && !dy) return;
   setFacing(dx * window.innerWidth, dy * window.innerHeight);
-  const speed = BUTTERFLY_SPEED * (speedActive() ? SPEED_BOOST : 1);
+  const speed = (stage === 'butterfly' ? BUTTERFLY_SPEED : CATERPILLAR_SPEED) * (speedActive() ? SPEED_BOOST : 1);
   butterfly.x = clamp01(butterfly.x + dx * speed * dt);
   butterfly.y = clamp01(butterfly.y + dy * speed * dt);
   renderButterfly();
@@ -84,6 +91,7 @@ function stepMovement(now) {
 // White balls at random positions (fractions of the screen), created once at start.
 const BALL_COUNT = 15;
 const balls = [];
+let ballsCollected = 0; // white balls picked up (power balls don't count)
 const ballsEl = document.getElementById('balls');
 const underButterfly = (b) =>
   Math.abs(b.x - butterfly.x) <= 0.1 && Math.abs(b.y - butterfly.y) <= 0.05;
@@ -121,6 +129,7 @@ function collectBalls() {
       b.el.remove();
       balls.splice(i, 1);
       spawnBall(); // a new ball replaces the collected one
+      ballsCollected++;
       showPoints(1, b.x, b.y);
       addScore(1);
     }
@@ -215,8 +224,8 @@ function stepSpiders(now) {
   }
 }
 
-// Tornado: Space (or the round button) launches a tornado that travels forward, in the direction
-// the butterfly last moved (up at the start). Spiders it touches vanish and give 10 points.
+// Tornado: Space (or the round button) launches a tornado that always travels straight up from
+// the butterfly. Spiders it touches vanish and give 10 points.
 const TORNADO_SECONDS = 0.9;
 const TORNADO_RANGE = 0.5;        // distance travelled, as a fraction of the smaller screen side
 const TORNADO_COOLDOWN = 2.5;     // seconds before it can be used again
@@ -232,11 +241,11 @@ function launchTornado() {
   if (gameIsOver || tornado || now < tornadoReadyAt) return;
   const w = window.innerWidth, h = window.innerHeight, m = Math.min(w, h);
   tornado = {
-    x0: butterfly.x * w + facing.x * m * 0.1,
-    y0: butterfly.y * h + facing.y * m * 0.1,
-    dx: facing.x, dy: facing.y, t: 0,
+    x0: butterfly.x * w,
+    y0: butterfly.y * h - m * 0.1,
+    dx: 0, dy: -1, t: 0,
   };
-  tornadoReadyAt = now + TORNADO_COOLDOWN * 1000;
+  tornadoReadyAt = now + TORNADO_COOLDOWN * (stage === 'butterfly' ? BUTTERFLY_COOLDOWN_FACTOR : 1) * 1000;
   tornadoBtn.disabled = true;
   tornadoEl.hidden = false;
   renderTornado();
@@ -278,6 +287,16 @@ function stepTornado(now) {
   if (boss && !tornado.hitBoss && Math.hypot(boss.x * w - tornado.x, boss.y * h - tornado.y) <= r + 0.12 * Math.min(w, h)) {
     tornado.hitBoss = true; // one hit per tornado
     hitBoss();
+  }
+  for (const f of fires.slice()) {
+    if (Math.hypot(f.x - tornado.x, f.y - tornado.y) <= r) removeFire(f);
+  }
+  if (dragon && !tornado.hitDragon) { // one hit per tornado, on the head or any part of the body
+    const near = dragon.pts.some((p, i) => Math.hypot(p.x - tornado.x, p.y - tornado.y) <= r + (i === 0 ? 0.07 : segSize(i) / 200) * Math.min(w, h));
+    if (near) {
+      tornado.hitDragon = true;
+      hitDragon();
+    }
   }
   if (tornado.t >= TORNADO_SECONDS) {
     tornado = null;
@@ -625,6 +644,245 @@ function playWebSound() {
   o.stop(t + 0.26);
 }
 
+// Turquoise dragon: it arrives when the butterfly has collected DRAGON_AT_BALLS balls. Its head
+// steers toward the butterfly with a limited turning speed and the body follows it like a snake,
+// so it changes position in curves. It spits fireballs. The tornado hurts it: DRAGON_HP hits kill it.
+const DRAGON_AT_BALLS = 100;
+const DRAGON_HP = 10;
+const DRAGON_SEGMENTS = 9;
+const DRAGON_SPEED = 0.28;        // smaller screen sides per second (the butterfly does 0.8)
+const DRAGON_TURN = 1.8;          // radians per second
+const DRAGON_SEG_DIST = 0.065;    // distance between body segments, in smaller screen sides
+const DRAGON_FIRE_EVERY = 2.2;    // seconds between fireballs
+const DRAGON_FIRST_FIRE = 1.5;
+const DRAGON_GRACE_MS = 1500;     // after the shield absorbs a touch, the head can't hurt for a moment
+const DRAGON_COIL_SECONDS = 2.5;  // it arrives coiled up and rests for a moment
+const DRAGON_UNROLL_SECONDS = 1.5; // then it unrolls
+const DRAGON_POINTS_HIT = 10;
+const DRAGON_POINTS_KILL = 100;
+const FIRE_SPEED = 0.6;
+const FIRE_RADIUS = 0.06;
+const dragonEl = document.getElementById('dragon');
+const fireEl = document.getElementById('fireballs');
+const fires = [];
+let dragon = null;
+let dragonSpawned = false;
+let dragonGraceUntil = 0;
+
+const segSize = (i) => 7 - i * 0.4; // vmin; the body narrows toward the tail
+
+// Coiled pose: the body winds in a spiral around a centre, the head in the middle of the coil.
+function coilPoints(cx, cy, m) {
+  const pts = [];
+  const n = DRAGON_SEGMENTS + 1;
+  for (let i = 0; i < n; i++) {
+    const t = i / (n - 1);
+    const ang = i * 0.95;                       // winds about 1.4 turns
+    const r = (0.04 + 0.1 * t) * m;             // head in the middle, tail on the outside
+    pts.push({ x: cx + Math.cos(ang) * r, y: cy + Math.sin(ang) * r });
+  }
+  return pts;
+}
+
+function spawnDragon() {
+  dragonSpawned = true;
+  const w = window.innerWidth, h = window.innerHeight, m = Math.min(w, h);
+  // coils up at a random spot, away from the butterfly
+  let cx, cy;
+  do {
+    cx = (0.15 + Math.random() * 0.7) * w;
+    cy = (0.2 + Math.random() * 0.6) * h;
+  } while (Math.hypot(cx - butterfly.x * w, cy - butterfly.y * h) < 0.4 * m);
+  const head = document.createElement('img');
+  head.src = 'assets/img/dragon-head.svg';
+  head.alt = '';
+  head.className = 'head';
+  dragonEl.appendChild(head);
+  const tail = document.createElement('img');
+  tail.src = 'assets/img/dragon-tail.svg';
+  tail.alt = '';
+  tail.className = 'tail';
+  dragonEl.appendChild(tail);
+  dragon = {
+    hp: DRAGON_HP,
+    heading: Math.atan2(butterfly.y * h - cy, butterfly.x * w - cx),
+    pts: coilPoints(cx, cy, m), segEls: [], headEl: head, tailEl: tail,
+    fireIn: DRAGON_FIRST_FIRE, state: 'coiled', stateT: 0, coil: null,
+  };
+  dragon.coil = dragon.pts.map(p => ({ ...p }));
+  const coilImg = document.createElement('img');
+  coilImg.src = 'assets/img/dragon-coiled.svg';
+  coilImg.alt = '';
+  coilImg.className = 'coil';
+  coilImg.style.left = `${cx}px`;
+  coilImg.style.top = `${cy}px`;
+  dragonEl.appendChild(coilImg);
+  dragon.coilEl = coilImg;
+  for (let i = 1; i < DRAGON_SEGMENTS; i++) {
+    const el = document.createElement('i');
+    el.style.width = el.style.height = `${segSize(i)}vmin`;
+    dragonEl.appendChild(el);
+    dragon.segEls.push(el);
+  }
+  dragonEl.classList.add('coiled', 'coiled-pose');
+  renderDragon();
+  return dragon;
+}
+
+function renderDragon() {
+  const head = dragon.pts[0];
+  const a = dragon.heading * 180 / Math.PI;
+  const flip = Math.cos(dragon.heading) < 0 ? -1 : 1; // keep the head upright when it goes left
+  dragon.headEl.style.left = `${head.x}px`;
+  dragon.headEl.style.top = `${head.y}px`;
+  dragon.headEl.style.transform = `translate(-50%, -50%) rotate(${a}deg) scaleY(${flip})`;
+  dragon.segEls.forEach((el, i) => {
+    el.style.left = `${dragon.pts[i + 1].x}px`;
+    el.style.top = `${dragon.pts[i + 1].y}px`;
+  });
+  const last = dragon.pts[dragon.pts.length - 1], prev = dragon.pts[dragon.pts.length - 2];
+  const ta = Math.atan2(last.y - prev.y, last.x - prev.x) * 180 / Math.PI;
+  dragon.tailEl.style.left = `${last.x}px`;
+  dragon.tailEl.style.top = `${last.y}px`;
+  dragon.tailEl.style.transform = `translate(-50%, -50%) rotate(${ta}deg)`;
+}
+
+function shootFire() {
+  const h0 = dragon.pts[0];
+  const w = window.innerWidth, h = window.innerHeight, m = Math.min(w, h);
+  const dx = butterfly.x * w - h0.x, dy = butterfly.y * h - h0.y;
+  const len = Math.hypot(dx, dy) || 1;
+  const el = document.createElement('i');
+  fireEl.appendChild(el);
+  const f = { x: h0.x, y: h0.y, vx: dx / len * FIRE_SPEED * m, vy: dy / len * FIRE_SPEED * m, el };
+  el.style.left = `${f.x}px`;
+  el.style.top = `${f.y}px`;
+  fires.push(f);
+  playFireSound();
+  return f;
+}
+
+function removeFire(f) {
+  fires.splice(fires.indexOf(f), 1);
+  f.el.remove();
+}
+
+function hitDragon() {
+  dragon.hp--;
+  const d = dragon, head = d.pts[0];
+  d.headEl.classList.remove('hit');
+  d.headEl.classList.add('hit');
+  setTimeout(() => d.headEl.classList.remove('hit'), 150);
+  const w = window.innerWidth, h = window.innerHeight;
+  if (d.hp <= 0) {
+    dragon = null;
+    dragonEl.classList.remove('coiled', 'coiled-pose');
+    [d.headEl, d.tailEl, d.coilEl, ...d.segEls].forEach(el => { el.classList.add('dying'); setTimeout(() => el.remove(), 600); });
+    fires.slice().forEach(removeFire);
+    showPoints(DRAGON_POINTS_KILL, head.x / w, head.y / h);
+    addScore(DRAGON_POINTS_KILL);
+  } else {
+    showPoints(DRAGON_POINTS_HIT, head.x / w, head.y / h);
+    addScore(DRAGON_POINTS_HIT);
+  }
+}
+
+let lastDragonT = performance.now();
+function stepDragon(now) {
+  const dt = Math.min(0.05, (now - lastDragonT) / 1000);
+  lastDragonT = now;
+  if (gameIsOver) return;
+  if (!dragonSpawned && ballsCollected >= DRAGON_AT_BALLS) spawnDragon();
+  const w = window.innerWidth, h = window.innerHeight, m = Math.min(w, h);
+  const bx = butterfly.x * w, by = butterfly.y * h;
+  if (dragon && dragon.state === 'coiled') {
+    // resting in its coil, only breathing and watching the butterfly
+    dragon.heading = Math.atan2(by - dragon.pts[0].y, bx - dragon.pts[0].x);
+    dragon.stateT += dt;
+    renderDragon();
+    if (dragon.stateT >= DRAGON_COIL_SECONDS) {
+      dragon.state = 'unrolling';
+      dragon.stateT = 0;
+      dragonEl.classList.remove('coiled', 'coiled-pose');
+      dragon.coilEl.classList.add('unroll');
+      setTimeout(() => dragon && dragon.coilEl.remove(), 800);
+    }
+  } else if (dragon) {
+    const head = dragon.pts[0];
+    if (dragon.state === 'unrolling') {
+      // the coil opens: the body stretches out from the coil toward the butterfly, then it moves
+      dragon.stateT += dt;
+      if (dragon.stateT >= DRAGON_UNROLL_SECONDS) dragon.state = 'chasing';
+    }
+    // steer toward the butterfly, turning only so fast: the path bends like a snake's
+    let diff = Math.atan2(by - head.y, bx - head.x) - dragon.heading;
+    diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+    const maxTurn = DRAGON_TURN * dt;
+    dragon.heading += Math.max(-maxTurn, Math.min(maxTurn, diff));
+    const k = dragon.state === 'unrolling' ? 0.5 + 0.5 * dragon.stateT / DRAGON_UNROLL_SECONDS : 1;
+    head.x += Math.cos(dragon.heading) * DRAGON_SPEED * m * dt * k;
+    head.y += Math.sin(dragon.heading) * DRAGON_SPEED * m * dt * k;
+    // every segment keeps its distance from the one in front
+    for (let i = 1; i < dragon.pts.length; i++) {
+      const p = dragon.pts[i], q = dragon.pts[i - 1];
+      const dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy);
+      const want = DRAGON_SEG_DIST * m;
+      if (d > want) { p.x += dx / d * (d - want); p.y += dy / d * (d - want); }
+    }
+    renderDragon();
+    dragon.fireIn -= dt;
+    if (dragon.fireIn <= 0) {
+      dragon.fireIn = DRAGON_FIRE_EVERY;
+      shootFire();
+    }
+    // the head is deadly (the shield absorbs one touch)
+    if (now >= dragonGraceUntil
+        && Math.abs(head.x - bx) <= 0.07 * w + 0.04 * m && Math.abs(head.y - by) <= 0.035 * h + 0.04 * m) {
+      if (shield) {
+        breakShield();
+        dragonGraceUntil = now + DRAGON_GRACE_MS;
+      } else {
+        butterflyKilled = true;
+        return;
+      }
+    }
+  }
+  for (const f of fires.slice()) {
+    f.x += f.vx * dt;
+    f.y += f.vy * dt;
+    f.el.style.left = `${f.x}px`;
+    f.el.style.top = `${f.y}px`;
+    if (f.x < -50 || f.y < -50 || f.x > w + 50 || f.y > h + 50) { removeFire(f); continue; }
+    if (Math.hypot(f.x - bx, f.y - by) <= FIRE_RADIUS * m + 0.03 * m) {
+      removeFire(f);
+      if (shield) breakShield();
+      else { butterflyKilled = true; return; }
+    }
+  }
+}
+
+function playFireSound() {
+  const ctx = getAudio();
+  if (!ctx || ctx.state !== 'running') return;
+  const t = ctx.currentTime + 0.01, dur = 0.4;
+  const len = Math.floor(ctx.sampleRate * dur);
+  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+  const src = ctx.createBufferSource();
+  src.buffer = buf;
+  const lp = ctx.createBiquadFilter();
+  lp.type = 'lowpass';
+  lp.frequency.setValueAtTime(2500, t);
+  lp.frequency.exponentialRampToValueAtTime(300, t + dur);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.25, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  src.connect(lp).connect(g).connect(ctx.destination);
+  src.start(t);
+  src.stop(t + dur);
+}
+
 const timerEl = document.getElementById('timer');
 const scoreEl = document.getElementById('score');
 
@@ -643,6 +901,20 @@ function renderScore() {
 function setScore(n) {
   score = Math.max(0, Math.min(99999, n));
   renderScore();
+  if (stage === 'caterpillar' && score >= EVOLVE_AT_SCORE) evolve();
+}
+
+// The caterpillar turns into a butterfly.
+function evolve() {
+  stage = 'butterfly';
+  butterflyEl.src = 'assets/img/butterfly.svg';
+  butterflyEl.alt = 'Mariposa';
+  butterflyEl.classList.remove('evolve');
+  void butterflyEl.offsetWidth;
+  butterflyEl.classList.add('evolve');
+  setTimeout(() => butterflyEl.classList.remove('evolve'), 1000);
+  showRainbow();
+  playRainbowSound();
 }
 
 function addScore(n) {
@@ -813,6 +1085,7 @@ function tick() {
   collectBalls();
   stepSpiders(now);
   stepBoss(now);
+  stepDragon(now);
   stepTornado(now);
   renderTime();
   if (timeLeft === 0 || butterflyKilled) {
@@ -823,6 +1096,7 @@ function tick() {
     webnetEl.hidden = true;
     magnetEl.hidden = true;
     shieldEl.hidden = true;
+    butterflyEl.classList.remove('evolve');
     butterflyEl.classList.add('drained');
     rainbowEl.classList.remove('show');
     gameOverEl.hidden = false;
