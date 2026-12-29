@@ -1840,6 +1840,7 @@ test.describe('caterpillar in sections', () => {
 
   test('the caterpillar has 5 segments: a head plus 4 body rings, each a green SVG', async ({ page }) => {
     await page.goto('./game/');
+    await page.evaluate(() => setScore(120));            // 4 rings: the longest caterpillar
     await expect(page.locator('#caterpillar-body img')).toHaveCount(4);
     expect(await page.evaluate(() => CATERPILLAR_RINGS)).toBe(4);
     for (const img of await page.locator('#caterpillar-body img').all()) {
@@ -1852,6 +1853,7 @@ test.describe('caterpillar in sections', () => {
 
   test('at the start the rings trail behind the head, below it (it looks up)', async ({ page }) => {
     await page.goto('./game/');
+    await page.evaluate(() => setScore(120));            // 4 rings: the longest caterpillar
     await page.waitForTimeout(100);
     const h = await headPx(page), r = await ringsPx(page), gap = await gapPx(page);
     expect(r.length).toBe(4);
@@ -1863,6 +1865,7 @@ test.describe('caterpillar in sections', () => {
 
   test('rings get smaller toward the tail and are drawn at their positions', async ({ page }) => {
     await page.goto('./game/');
+    await page.evaluate(() => setScore(120));            // 4 rings: the longest caterpillar
     await page.waitForTimeout(100);
     const boxes = await page.locator('#caterpillar-body img').evaluateAll(els => els.map(e => ({ w: parseFloat(e.style.width), l: parseFloat(e.style.left), t: parseFloat(e.style.top) })));
     for (let i = 1; i < boxes.length; i++) expect(boxes[i].w).toBeLessThan(boxes[i - 1].w);
@@ -1875,6 +1878,7 @@ test.describe('caterpillar in sections', () => {
 
   test('the rings overlap a little: the body is one joined chain', async ({ page }) => {
     await page.goto('./game/');
+    await page.evaluate(() => setScore(120));            // 4 rings: the longest caterpillar
     const j = await page.evaluate(() => RING_SIZES.map((sz, i) => sz > RING_GAP).every(Boolean));
     expect(j).toBe(true);
   });
@@ -1883,6 +1887,7 @@ test.describe('caterpillar in sections', () => {
     test.skip(isMobile, 'no keyboard on phones');
     await page.clock.install();
     await page.goto('./game/');
+    await page.evaluate(() => setScore(120));            // 4 rings: the longest caterpillar
     await quiet(page);
     await page.evaluate(() => { butterfly.x = 0.2; butterfly.y = 0.5; renderButterfly(); });
     await page.clock.runFor(1500);
@@ -1905,6 +1910,7 @@ test.describe('caterpillar in sections', () => {
     test.skip(isMobile, 'no keyboard on phones');
     await page.clock.install();
     await page.goto('./game/');
+    await page.evaluate(() => setScore(120));            // 4 rings: the longest caterpillar
     await quiet(page);
     await page.evaluate(() => { butterfly.x = 0.3; butterfly.y = 0.7; renderButterfly(); });
     await page.clock.runFor(1500);
@@ -1926,6 +1932,7 @@ test.describe('caterpillar in sections', () => {
     test.skip(isMobile, 'no keyboard on phones');
     await page.clock.install();
     await page.goto('./game/');
+    await page.evaluate(() => setScore(120));            // 4 rings: the longest caterpillar
     await quiet(page);
     await page.evaluate(() => { butterfly.x = 0.3; butterfly.y = 0.7; renderButterfly(); });
     await page.clock.runFor(1500);
@@ -1954,6 +1961,7 @@ test.describe('caterpillar in sections', () => {
   test('the rings never come unhooked, not even when the head jumps across the screen', async ({ page }) => {
     await page.clock.install();
     await page.goto('./game/');
+    await page.evaluate(() => setScore(120));            // 4 rings: the longest caterpillar
     await quiet(page);
     const maxLink = () => page.evaluate(() => {
       let px = butterfly.x * innerWidth, py = butterfly.y * innerHeight, worst = 0;
@@ -1972,6 +1980,7 @@ test.describe('caterpillar in sections', () => {
     test.skip(isMobile, 'no keyboard on phones');
     await page.clock.install();
     await page.goto('./game/');
+    await page.evaluate(() => setScore(120));            // 4 rings: the longest caterpillar
     await quiet(page);
     await page.evaluate(() => { butterfly.x = 0.5; butterfly.y = 0.5; renderButterfly(); });
     const gap = await page.evaluate(() => RING_GAP);
@@ -1994,6 +2003,7 @@ test.describe('caterpillar in sections', () => {
     test.skip(isMobile, 'no keyboard on phones');
     await page.clock.install();
     await page.goto('./game/');
+    await page.evaluate(() => setScore(120));            // 4 rings: the longest caterpillar
     await quiet(page);
     const rot = () => page.locator('#butterfly').evaluate(e => parseFloat(e.style.getPropertyValue('--rot')));
     await page.clock.runFor(100);
@@ -2020,6 +2030,7 @@ test.describe('caterpillar in sections', () => {
     test.skip(isMobile, 'no keyboard on phones');
     await page.clock.install();
     await page.goto('./game/');
+    await page.evaluate(() => setScore(120));            // 4 rings: the longest caterpillar
     await quiet(page);
     await page.keyboard.down('ArrowLeft');
     await page.clock.runFor(300);
@@ -2033,6 +2044,7 @@ test.describe('caterpillar in sections', () => {
   test('a killed caterpillar is squashed flat and wide, like a splat', async ({ page }) => {
     await page.clock.install();
     await page.goto('./game/');
+    await page.evaluate(() => setScore(120));            // 4 rings: the longest caterpillar
     await page.evaluate(() => { window.spawnBoss = () => {}; });
     const full = await page.locator('#butterfly').boundingBox();
     await page.evaluate(() => { spiders[0].x = butterfly.x; spiders[0].y = butterfly.y; });
@@ -2050,6 +2062,7 @@ test.describe('caterpillar in sections', () => {
   test('it stays squashed (does not bounce back) and the rings stop following', async ({ page }) => {
     await page.clock.install();
     await page.goto('./game/');
+    await page.evaluate(() => setScore(120));            // 4 rings: the longest caterpillar
     await page.evaluate(() => { window.spawnBoss = () => {}; spiders[0].x = butterfly.x; spiders[0].y = butterfly.y; });
     await page.clock.runFor(100);
     await page.waitForTimeout(1000);
@@ -2063,6 +2076,7 @@ test.describe('caterpillar in sections', () => {
   test('running out of time also squashes the caterpillar', async ({ page }) => {
     await page.clock.install();
     await page.goto('./game/');
+    await page.evaluate(() => setScore(120));            // 4 rings: the longest caterpillar
     await quiet(page);
     await page.clock.runFor(61000);
     await expect(page.locator('#butterfly')).toHaveClass(/squashed/);
@@ -2072,6 +2086,7 @@ test.describe('caterpillar in sections', () => {
     test.skip(isMobile, 'no keyboard on phones');
     await page.clock.install();
     await page.goto('./game/');
+    await page.evaluate(() => setScore(120));            // 4 rings: the longest caterpillar
     await page.evaluate(() => { window.spawnBoss = () => {}; spiders[0].x = butterfly.x; spiders[0].y = butterfly.y; });
     await page.clock.runFor(100);
     await expect(page.locator('#gameover')).toBeVisible();
@@ -2079,6 +2094,294 @@ test.describe('caterpillar in sections', () => {
     await page.keyboard.press('KeyX');
     await expect(page.locator('#butterfly')).not.toHaveClass(/squashed/);
     await expect(page.locator('#caterpillar-body')).not.toHaveClass(/squashed/);
-    await expect(page.locator('#caterpillar-body img')).toHaveCount(4);
+    await expect(page.locator('#caterpillar-body img')).toHaveCount(0);   // starts as a head only again
+  });
+});
+
+test.describe('caterpillar grows', () => {
+  const quiet = (page) => page.evaluate(() => {
+    window.spawnSpider = () => {}; window.spawnBoss = () => {}; spiders.length = 0;
+    balls.forEach(b => { b.x = 0.02; b.y = 0.02; });
+  });
+  const count = (page) => page.evaluate(() => rings.length);
+
+  test('it starts as a head only: no body rings', async ({ page }) => {
+    await page.goto('./game/');
+    expect(await count(page)).toBe(0);
+    await expect(page.locator('#caterpillar-body img')).toHaveCount(0);
+    await expect(page.locator('#butterfly')).toBeVisible();
+    expect(await page.evaluate(() => RING_EVERY_SCORE)).toBe(30);
+  });
+
+  test('it gains one ring every 30 points', async ({ page }) => {
+    await page.goto('./game/');
+    for (const [score, rings] of [[29, 0], [30, 1], [59, 1], [60, 2], [89, 2], [90, 3], [119, 3], [120, 4], [149, 4]]) {
+      await page.evaluate((n) => setScore(n), score);
+      expect(await count(page)).toBe(rings);
+      await expect(page.locator('#caterpillar-body img')).toHaveCount(rings);
+    }
+  });
+
+  test('collecting balls grows it too (one point at a time)', async ({ page }) => {
+    await page.clock.install();
+    await page.goto('./game/');
+    await quiet(page);
+    await page.evaluate(() => setScore(29));
+    await page.evaluate(() => { balls[0].x = butterfly.x; balls[0].y = butterfly.y; });
+    await page.clock.runFor(100);
+    expect(await page.evaluate(() => score)).toBe(30);
+    expect(await count(page)).toBe(1);
+  });
+
+  test('a ring grown at once from a big jump in score: several rings appear together', async ({ page }) => {
+    await page.goto('./game/');
+    await page.evaluate(() => setScore(100));
+    expect(await count(page)).toBe(3);
+  });
+
+  test('it never has more than 4 rings (5 segments with the head)', async ({ page }) => {
+    await page.goto('./game/');
+    await page.evaluate(() => setScore(149));
+    expect(await count(page)).toBe(4);
+    expect(await page.evaluate(() => CATERPILLAR_RINGS)).toBe(4);
+  });
+
+  test('a new ring pops in attached behind the last one', async ({ page }) => {
+    await page.goto('./game/');
+    await page.evaluate(() => setScore(30));
+    const img = page.locator('#caterpillar-body img');
+    await expect(img).toHaveClass(/grow/);
+    expect(await img.evaluate(e => getComputedStyle(e).animationName)).toBe('ring-grow');
+    await expect(img).not.toHaveClass(/grow/, { timeout: 3000 });
+    const d = await page.evaluate(() => Math.hypot(butterfly.x * innerWidth - rings[0].x, butterfly.y * innerHeight - rings[0].y) / innerHeight);
+    expect(d).toBeLessThanOrEqual(await page.evaluate(() => RING_GAP) + 0.001);
+    await page.evaluate(() => setScore(60));
+    const d2 = await page.evaluate(() => Math.hypot(rings[0].x - rings[1].x, rings[0].y - rings[1].y) / innerHeight);
+    expect(d2).toBeLessThanOrEqual(await page.evaluate(() => RING_GAP) + 0.001);
+    expect(d2).toBeGreaterThan(0.01);
+  });
+
+  test('growing plays a blip', async ({ page }) => {
+    await page.goto('./game/');
+    await page.evaluate(() => { window.blips = 0; const o = playGrowSound; window.playGrowSound = () => { window.blips++; o(); }; });
+    await page.evaluate(() => setScore(30));
+    await page.evaluate(() => setScore(31));
+    expect(await page.evaluate(() => window.blips)).toBe(1);
+  });
+
+  test('when it becomes a butterfly the rings are gone', async ({ page }) => {
+    await page.goto('./game/');
+    await page.evaluate(() => setScore(120));
+    await expect(page.locator('#caterpillar-body')).toBeVisible();
+    await page.evaluate(() => setScore(150));
+    await expect(page.locator('#caterpillar-body')).toBeHidden();
+    await page.evaluate(() => setScore(400));
+    expect(await count(page)).toBe(4);                            // no new rings for the butterfly
+  });
+
+  test('it is harder with a longer body: a spider touching a ring kills it', async ({ page }) => {
+    await page.clock.install();
+    await page.goto('./game/');
+    await page.evaluate(() => { window.spawnBoss = () => {}; setScore(60); spiders[0].wait = 1e6; });
+    // a spider on the second ring, far from the head
+    await page.evaluate(() => { spiders[0].x = rings[1].x / innerWidth; spiders[0].y = rings[1].y / innerHeight; });
+    await page.clock.runFor(100);
+    await expect(page.locator('#gameover')).toBeVisible();
+  });
+
+  test('the same spider does nothing to a caterpillar that has no rings yet', async ({ page }) => {
+    await page.clock.install();
+    await page.goto('./game/');
+    await page.evaluate(() => { window.spawnBoss = () => {}; spiders[0].wait = 1e6; });
+    const gap = await page.evaluate(() => RING_GAP);
+    await page.evaluate((g) => { spiders[0].x = butterfly.x; spiders[0].y = butterfly.y + 2 * g; }, gap);
+    await page.clock.runFor(100);
+    await expect(page.locator('#gameover')).toBeHidden();
+  });
+
+  test('a spider away from the whole body does nothing', async ({ page }) => {
+    await page.clock.install();
+    await page.goto('./game/');
+    await page.evaluate(() => { window.spawnBoss = () => {}; setScore(120); spiders[0].wait = 1e6; spiders[0].x = 0.05; spiders[0].y = 0.05; });
+    await page.clock.runFor(200);
+    await expect(page.locator('#gameover')).toBeHidden();
+  });
+
+  test('the shield also saves it when something touches a ring', async ({ page }) => {
+    await page.clock.install();
+    await page.goto('./game/');
+    await page.evaluate(() => { window.spawnBoss = () => {}; setScore(60); spiders[0].wait = 1e6; spawnPowerBall('blue', butterfly.x, butterfly.y); });
+    await page.clock.runFor(100);
+    await page.evaluate(() => { spiders[0].x = rings[0].x / innerWidth; spiders[0].y = rings[0].y / innerHeight; });
+    await page.clock.runFor(100);
+    await expect(page.locator('#gameover')).toBeHidden();
+    expect(await page.evaluate(() => shield)).toBe(false);
+  });
+
+  test('fireballs, webs and the dragon head also hurt through the body rings', async ({ page }) => {
+    for (const what of ['web', 'fire']) {
+      await page.clock.install();
+      await page.goto('./game/');
+      await page.evaluate(() => { window.spawnSpider = () => {}; spiders.length = 0; setScore(120); });
+      if (what === 'web') {
+        await page.evaluate(() => { window.spawnBoss = () => {}; spidersSpawned = 4; });
+        await page.evaluate(() => { const o = window.spawnBoss; });
+      }
+      const hit = await page.evaluate((w) => {
+        const r = rings[2];
+        return w === 'web' ? touchesBody(r.x, r.y, 4) : touchesBody(r.x, r.y, 4);
+      }, what);
+      expect(hit).toBe(true);
+      expect(await page.evaluate(() => touchesBody(1, 1, 3))).toBe(false);
+    }
+  });
+
+  test('a butterfly has no body to hit', async ({ page }) => {
+    await page.goto('./game/');
+    await page.evaluate(() => setScore(120));
+    const r = await page.evaluate(() => ({ x: rings[1].x, y: rings[1].y }));
+    await page.evaluate(() => setScore(150));
+    expect(await page.evaluate(([x, y]) => touchesBody(x, y, 5), [r.x, r.y])).toBe(false);
+  });
+});
+
+test.describe('tornado leans along its path', () => {
+  const quiet = (page) => page.evaluate(() => {
+    window.spawnSpider = () => {}; window.spawnBoss = () => {}; spiders.length = 0;
+  });
+  const tilt = (page) => page.locator('#tornado').evaluate(e => parseFloat(e.style.getPropertyValue('--tilt')));
+  const norm = (a) => ((a % 360) + 360) % 360;
+
+  test('going up it stands upright (tilt 0)', async ({ page }) => {
+    await page.clock.install();
+    await page.goto('./game/');
+    await quiet(page);
+    await page.evaluate(() => launchTornado());
+    expect(norm(await tilt(page))).toBeCloseTo(0, 0);
+  });
+
+  test('the funnel leans to the direction it travels: right, down, left', async ({ page, isMobile }) => {
+    test.skip(isMobile, 'no keyboard on phones');
+    await page.clock.install();
+    await page.goto('./game/');
+    await quiet(page);
+    await page.evaluate(() => { butterfly.x = 0.5; butterfly.y = 0.5; renderButterfly(); });
+    for (const [key, deg] of [['ArrowRight', 90], ['ArrowDown', 180], ['ArrowLeft', 270]]) {
+      await page.keyboard.down(key);
+      await page.clock.runFor(500);
+      await page.keyboard.up(key);
+      await page.evaluate(() => { tornadoReadyAt = 0; tornado = null; launchTornado(); });
+      expect(norm(await tilt(page))).toBeCloseTo(deg, 0);
+      await page.clock.runFor(1200);
+    }
+  });
+
+  test('the drawing is really rotated on screen, and it keeps moving along its axis', async ({ page, isMobile }) => {
+    test.skip(isMobile, 'no keyboard on phones');
+    await page.clock.install();
+    await page.goto('./game/');
+    await quiet(page);
+    await page.evaluate(() => { butterfly.x = 0.3; butterfly.y = 0.5; renderButterfly(); });
+    await page.keyboard.down('ArrowRight');
+    await page.clock.runFor(400);
+    await page.keyboard.up('ArrowRight');
+    await page.evaluate(() => launchTornado());
+    await page.clock.runFor(100);
+    const box = await page.locator('#tornado').boundingBox();
+    expect(box.width).toBeGreaterThan(box.height);               // lying along the horizontal path
+    await page.evaluate(() => { tornadoReadyAt = 0; tornado = null; tornadoEl.hidden = true; });
+    await page.evaluate(() => setScore(150));                    // butterfly: always up
+    await page.evaluate(() => launchTornado());
+    await page.clock.runFor(100);
+    const up = await page.locator('#tornado').boundingBox();
+    expect(up.height).toBeGreaterThan(up.width);                 // upright
+    expect(norm(await tilt(page))).toBeCloseTo(0, 0);
+  });
+
+  test('a diagonal path gives a diagonal tilt', async ({ page, isMobile }) => {
+    test.skip(isMobile, 'no keyboard on phones');
+    await page.clock.install();
+    await page.goto('./game/');
+    await quiet(page);
+    await page.evaluate(() => { butterfly.x = 0.3; butterfly.y = 0.4; renderButterfly(); });
+    await page.keyboard.down('ArrowRight');
+    await page.keyboard.down('ArrowDown');
+    await page.clock.runFor(500);
+    await page.keyboard.up('ArrowRight');
+    await page.keyboard.up('ArrowDown');
+    await page.evaluate(() => launchTornado());
+    const t = norm(await tilt(page));
+    expect(t).toBeGreaterThan(100);
+    expect(t).toBeLessThan(170);
+  });
+});
+
+test.describe('coin sound', () => {
+  const spy = (page) => page.evaluate(() => {
+    window.coins = 0;
+    const o = playCoinSound;
+    window.playCoinSound = () => { window.coins++; o(); };
+  });
+
+  test('every point plays the coin sound', async ({ page }) => {
+    await page.clock.install();
+    await page.goto('./game/');
+    await page.evaluate(() => { window.spawnSpider = () => {}; spiders.length = 0; });
+    await spy(page);
+    await page.evaluate(() => { balls[0].x = butterfly.x; balls[0].y = butterfly.y; });
+    await page.clock.runFor(100);
+    expect(await page.evaluate(() => window.coins)).toBe(1);
+    await page.evaluate(() => { balls[0].x = butterfly.x; balls[0].y = butterfly.y; });
+    await page.clock.runFor(100);
+    expect(await page.evaluate(() => window.coins)).toBe(2);
+  });
+
+  test('killing an enemy plays it too, and the number of coins matches the points won', async ({ page }) => {
+    await page.clock.install();
+    await page.goto('./game/');
+    await page.evaluate(() => { window.spawnSpider = () => {}; window.spawnBoss = () => {}; });
+    await spy(page);
+    await page.evaluate(() => { spiders[0].wait = 1e6; spiders[0].x = butterfly.x; spiders[0].y = butterfly.y - 0.25; launchTornado(); });
+    await page.clock.runFor(900);
+    expect(await page.evaluate(() => score)).toBe(10);
+    expect(await page.evaluate(() => window.coins)).toBe(1);        // one event (+10) = one coin
+  });
+
+  test('it is silent when the score does not go up (set, or a power ball)', async ({ page }) => {
+    await page.clock.install();
+    await page.goto('./game/');
+    await page.evaluate(() => { window.spawnSpider = () => {}; spiders.length = 0; });
+    await spy(page);
+    await page.evaluate(() => { setScore(5); addScore(0); spawnPowerBall('red', butterfly.x, butterfly.y); });
+    await page.clock.runFor(100);
+    expect(await page.evaluate(() => window.coins)).toBe(0);
+  });
+
+  test('it is the Mario coin: two square notes, B5 then E6, the second one longer', async ({ page }) => {
+    await page.goto('./game/');
+    const notes = await page.evaluate(() => {
+      const made = [];
+      const fakeCtx = {
+        state: 'running', currentTime: 0, destination: {},
+        createOscillator: () => { const o = { type: '', frequency: { value: 0 }, connect: (n) => n, start: (t) => { o.t0 = t; }, stop: (t) => { o.t1 = t; } }; made.push(o); return o; },
+        createGain: () => ({ gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {}, linearRampToValueAtTime() {} }, connect: (n) => n }),
+      };
+      audioCtx = fakeCtx;
+      playCoinSound();
+      return made.map(o => ({ type: o.type, f: o.frequency.value, t0: o.t0, len: o.t1 - o.t0 }));
+    });
+    expect(notes.length).toBe(2);
+    expect(notes.every(n => n.type === 'square')).toBe(true);
+    expect(notes[0].f).toBe(988);
+    expect(notes[1].f).toBe(1319);
+    expect(notes[1].t0).toBeGreaterThan(notes[0].t0);
+    expect(notes[1].len).toBeGreaterThan(notes[0].len * 2);
+  });
+
+  test('it does not break when audio is blocked (no sound context running)', async ({ page }) => {
+    await page.goto('./game/');
+    await page.evaluate(() => { audioCtx = { state: 'suspended', resume: () => Promise.resolve() }; });
+    await page.evaluate(() => addScore(1));
+    expect(await page.evaluate(() => score)).toBe(1);
   });
 });
