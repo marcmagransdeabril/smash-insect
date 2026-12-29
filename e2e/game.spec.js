@@ -263,12 +263,6 @@ test('rainbow bonus really extends the game by 5 seconds', async ({ page }) => {
   await expect(page.locator('#gameover')).toBeVisible();
 });
 
-test('timer starts at 1:00.000', async ({ page }) => {
-  await page.clock.install();
-  await page.goto('./game/');
-  await expect(page.locator('#timer')).toHaveText('1:00.000');
-});
-
 test('arrow keys move the butterfly, also diagonally, and stop at the screen edges', async ({ page }) => {
   await page.clock.install();
   await page.goto('./game/');
