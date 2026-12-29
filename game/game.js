@@ -34,10 +34,11 @@ const BUTTERFLY_SPEED = 0.8;
 const EVOLVE_AT_SCORE = 150;
 const BUTTERFLY_COOLDOWN_FACTOR = 0.5;
 let stage = 'caterpillar';
-const CATERPILLAR_RINGS = 4;       // body rings behind the head
-const RING_GAP = 0.085;            // distance between rings, as a fraction of the screen height
-const RING_SIZES = [0.078, 0.072, 0.066, 0.058]; // ring diameters, as a fraction of the screen height
-const RING_FOLLOW = 2.6;           // how fast a ring catches up, in screen heights per second
+const CATERPILLAR_RINGS = 4;       // body rings behind the head: head + 4 rings = 5 segments
+const RING_GAP = 0.062;            // distance between rings, as a fraction of the screen height
+const RING_SIZES = [0.08, 0.076, 0.072, 0.068]; // ring diameters, as a fraction of the screen height
+const CATERPILLAR_TURN = 9;        // radians per second the head can turn
+let catHeading = -Math.PI / 2;     // the way the caterpillar faces (starts looking up)
 const bodyEl = document.getElementById('caterpillar-body');
 const rings = [];
 new Image().src = 'assets/img/butterfly.svg'; // preload, so the change is instant
@@ -230,8 +231,8 @@ function stepSpiders(now) {
   }
 }
 
-// Tornado: Space (or the round button) launches a tornado that always travels straight up from
-// the butterfly. Spiders it touches vanish and give 10 points.
+// Tornado: Space (or the round button) launches a tornado. The caterpillar shoots it the way it
+// faces; the butterfly always shoots straight up. Spiders it touches vanish and give 10 points.
 const TORNADO_SECONDS = 0.9;
 const TORNADO_RANGE = 0.5;        // distance travelled, as a fraction of the smaller screen side
 const TORNADO_COOLDOWN = 2.5;     // seconds before it can be used again
@@ -246,10 +247,12 @@ function launchTornado() {
   const now = performance.now();
   if (gameIsOver || tornado || now < tornadoReadyAt) return;
   const w = window.innerWidth, h = window.innerHeight, m = Math.min(w, h);
+  // the caterpillar shoots the way it faces; the butterfly shoots straight up
+  const dir = stage === 'caterpillar' ? { x: Math.cos(catHeading), y: Math.sin(catHeading) } : { x: 0, y: -1 };
   tornado = {
-    x0: butterfly.x * w,
-    y0: butterfly.y * h - m * 0.1,
-    dx: 0, dy: -1, t: 0,
+    x0: butterfly.x * w + dir.x * m * 0.1,
+    y0: butterfly.y * h + dir.y * m * 0.1,
+    dx: dir.x, dy: dir.y, t: 0,
   };
   tornadoReadyAt = now + TORNADO_COOLDOWN * (stage === 'butterfly' ? BUTTERFLY_COOLDOWN_FACTOR : 1) * 1000;
   tornadoBtn.disabled = true;
@@ -655,10 +658,10 @@ function playWebSound() {
 // so it changes position in curves. It spits fireballs. The tornado hurts it: DRAGON_HP hits kill it.
 const DRAGON_AT_BALLS = 100;
 const DRAGON_HP = 10;
-const DRAGON_SEGMENTS = 9;
+const DRAGON_SEGMENTS = 18;       // body links between head and tail
 const DRAGON_SPEED = 0.28;        // smaller screen sides per second (the butterfly does 0.8)
 const DRAGON_TURN = 1.8;          // radians per second
-const DRAGON_SEG_DIST = 0.065;    // distance between body segments, in smaller screen sides
+const DRAGON_SEG_DIST = 0.045;    // distance between body segments, in smaller screen sides
 const DRAGON_FIRE_EVERY = 2.2;    // seconds between fireballs
 const DRAGON_FIRST_FIRE = 1.5;
 const DRAGON_GRACE_MS = 1500;     // after the shield absorbs a touch, the head can't hurt for a moment
@@ -675,17 +678,20 @@ let dragon = null;
 let dragonSpawned = false;
 let dragonGraceUntil = 0;
 
-const segSize = (i) => 7 - i * 0.4; // vmin; the body narrows toward the tail
+const segSize = (i) => 6.4 - i * 0.2; // vmin; the body narrows toward the tail
 
-// Coiled pose: the body winds in a spiral around a centre, the head in the middle of the coil.
+// Coiled pose, built from the same articulated links as the moving dragon: the head sits in the
+// middle and the body winds around it in a ring that spirals outward, ending in the tail.
 function coilPoints(cx, cy, m) {
-  const pts = [];
-  const n = DRAGON_SEGMENTS + 1;
-  for (let i = 0; i < n; i++) {
-    const t = i / (n - 1);
-    const ang = i * 0.95;                       // winds about 1.4 turns
-    const r = (0.04 + 0.1 * t) * m;             // head in the middle, tail on the outside
-    pts.push({ x: cx + Math.cos(ang) * r, y: cy + Math.sin(ang) * r });
+  const pts = [{ x: cx, y: cy }];                 // the head, in the middle of the coil
+  const link = 0.9 * DRAGON_SEG_DIST * m;         // links a little closer than when stretched out
+  const k = 0.06 * m / (2 * Math.PI);             // the spiral opens by one body width per turn
+  let theta = -1.2, r = link;
+  const theta0 = theta;
+  for (let i = 1; i <= DRAGON_SEGMENTS; i++) {
+    pts.push({ x: cx + Math.cos(theta) * r, y: cy + Math.sin(theta) * r });
+    theta += link / Math.hypot(r, k);
+    r = link + k * (theta - theta0);
   }
   return pts;
 }
@@ -696,14 +702,13 @@ function spawnDragon() {
   // coils up at a random spot, away from the butterfly
   let cx, cy;
   do {
-    cx = (0.15 + Math.random() * 0.7) * w;
-    cy = (0.2 + Math.random() * 0.6) * h;
-  } while (Math.hypot(cx - butterfly.x * w, cy - butterfly.y * h) < 0.4 * m);
+    cx = (0.25 + Math.random() * 0.5) * w;
+    cy = (0.3 + Math.random() * 0.4) * h;
+  } while (Math.hypot(cx - butterfly.x * w, cy - butterfly.y * h) < 0.45 * m);
   const head = document.createElement('img');
   head.src = 'assets/img/dragon-head.svg';
   head.alt = '';
   head.className = 'head';
-  dragonEl.appendChild(head);
   const tail = document.createElement('img');
   tail.src = 'assets/img/dragon-tail.svg';
   tail.alt = '';
@@ -716,21 +721,14 @@ function spawnDragon() {
     fireIn: DRAGON_FIRST_FIRE, state: 'coiled', stateT: 0, coil: null,
   };
   dragon.coil = dragon.pts.map(p => ({ ...p }));
-  const coilImg = document.createElement('img');
-  coilImg.src = 'assets/img/dragon-coiled.svg';
-  coilImg.alt = '';
-  coilImg.className = 'coil';
-  coilImg.style.left = `${cx}px`;
-  coilImg.style.top = `${cy}px`;
-  dragonEl.appendChild(coilImg);
-  dragon.coilEl = coilImg;
   for (let i = 1; i < DRAGON_SEGMENTS; i++) {
     const el = document.createElement('i');
     el.style.width = el.style.height = `${segSize(i)}vmin`;
     dragonEl.appendChild(el);
     dragon.segEls.push(el);
   }
-  dragonEl.classList.add('coiled', 'coiled-pose');
+  dragonEl.appendChild(head);                     // the head is drawn over its own body
+  dragonEl.classList.add('coiled');
   renderDragon();
   return dragon;
 }
@@ -743,8 +741,10 @@ function renderDragon() {
   dragon.headEl.style.top = `${head.y}px`;
   dragon.headEl.style.transform = `translate(-50%, -50%) rotate(${a}deg) scaleY(${flip})`;
   dragon.segEls.forEach((el, i) => {
-    el.style.left = `${dragon.pts[i + 1].x}px`;
-    el.style.top = `${dragon.pts[i + 1].y}px`;
+    const p = dragon.pts[i + 1], q = dragon.pts[i];
+    el.style.left = `${p.x}px`;
+    el.style.top = `${p.y}px`;
+    el.style.transform = `translate(-50%, -50%) rotate(${Math.atan2(q.y - p.y, q.x - p.x)}rad)`;
   });
   const last = dragon.pts[dragon.pts.length - 1], prev = dragon.pts[dragon.pts.length - 2];
   const ta = Math.atan2(last.y - prev.y, last.x - prev.x) * 180 / Math.PI;
@@ -782,8 +782,8 @@ function hitDragon() {
   const w = window.innerWidth, h = window.innerHeight;
   if (d.hp <= 0) {
     dragon = null;
-    dragonEl.classList.remove('coiled', 'coiled-pose');
-    [d.headEl, d.tailEl, d.coilEl, ...d.segEls].forEach(el => { el.classList.add('dying'); setTimeout(() => el.remove(), 600); });
+    dragonEl.classList.remove('coiled');
+    [d.headEl, d.tailEl, ...d.segEls].forEach(el => { el.classList.add('dying'); setTimeout(() => el.remove(), 600); });
     fires.slice().forEach(removeFire);
     showPoints(DRAGON_POINTS_KILL, head.x / w, head.y / h);
     addScore(DRAGON_POINTS_KILL);
@@ -805,13 +805,21 @@ function stepDragon(now) {
     // resting in its coil, only breathing and watching the butterfly
     dragon.heading = Math.atan2(by - dragon.pts[0].y, bx - dragon.pts[0].x);
     dragon.stateT += dt;
+    // breathing: a ripple runs along the coil and the head sways
+    const c = dragon.coil[0];
+    dragon.pts.forEach((p, i) => {
+      const q = dragon.coil[i];
+      const wob = Math.sin(dragon.stateT * 4 - i * 0.5) * 0.006 * m * (i === 0 ? 1.5 : 1);
+      const ang = Math.atan2(q.y - c.y, q.x - c.x);
+      p.x = q.x + Math.cos(ang) * wob * (i === 0 ? 0 : 1) + (i === 0 ? Math.sin(dragon.stateT * 3) * 0.004 * m : 0);
+      p.y = q.y + Math.sin(ang) * wob * (i === 0 ? 0 : 1);
+    });
     renderDragon();
     if (dragon.stateT >= DRAGON_COIL_SECONDS) {
       dragon.state = 'unrolling';
       dragon.stateT = 0;
-      dragonEl.classList.remove('coiled', 'coiled-pose');
-      dragon.coilEl.classList.add('unroll');
-      setTimeout(() => dragon && dragon.coilEl.remove(), 800);
+      dragonEl.classList.remove('coiled');
+      dragon.pts.forEach((p, i) => { p.x = dragon.coil[i].x; p.y = dragon.coil[i].y; });
     }
   } else if (dragon) {
     const head = dragon.pts[0];
@@ -919,36 +927,44 @@ for (let i = 0; i < CATERPILLAR_RINGS; i++) {
   el.alt = '';
   bodyEl.appendChild(el);
   const h0 = window.innerHeight;
-  rings.push({ x: butterfly.x * window.innerWidth - (i + 1) * RING_GAP * h0, y: butterfly.y * h0, el });
+  rings.push({ x: butterfly.x * window.innerWidth, y: butterfly.y * h0 + (i + 1) * RING_GAP * h0, el });
 }
 
 let lastRingT = performance.now();
 let lastHeadX = butterfly.x * window.innerWidth;
+let lastHeadY = butterfly.y * window.innerHeight;
 function stepCaterpillar(now) {
   const dt = Math.min(0.05, (now - lastRingT) / 1000);
   lastRingT = now;
   if (stage !== 'caterpillar' || gameIsOver) return;
   const w = window.innerWidth, h = window.innerHeight;
   const hx = butterfly.x * w, hy = butterfly.y * h;
-  if (Math.abs(hx - lastHeadX) > 1) { // the head looks where it is going
-    butterflyEl.style.setProperty('--flip', hx < lastHeadX ? '-1' : '1');
+  // the head turns toward where it is going, like the dragon's, and the tornado is shot that way
+  const mx = hx - lastHeadX, my = hy - lastHeadY;
+  if (Math.hypot(mx, my) > 1) {
+    let diff = Math.atan2(my, mx) - catHeading;
+    diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+    const maxTurn = CATERPILLAR_TURN * dt;
+    catHeading += Math.max(-maxTurn, Math.min(maxTurn, diff));
     lastHeadX = hx;
+    lastHeadY = hy;
   }
+  butterflyEl.style.setProperty('--rot', `${catHeading * 180 / Math.PI + 90}deg`); // the face points forward
   let px = hx, py = hy;
   rings.forEach((r, i) => {
     const dx = px - r.x, dy = py - r.y, d = Math.hypot(dx, dy);
     const want = RING_GAP * h;
-    if (d > want) { // slide toward the spot at the right distance, at a limited speed
-      const tx = px - dx / d * want, ty = py - dy / d * want;
-      const mx = tx - r.x, my = ty - r.y, md = Math.hypot(mx, my);
-      const step = Math.min(md, RING_FOLLOW * h * dt);
-      r.x += mx / md * step;
-      r.y += my / md * step;
+    if (d > want) { // the ring is pulled along: it can never come unhooked from the one in front
+      r.x = px - dx / d * want;
+      r.y = py - dy / d * want;
     }
+    // each ring is turned along the chain, so the body bends at every joint
+    const ang = Math.atan2(py - r.y, px - r.x);
     const size = RING_SIZES[i] * h;
     r.el.style.width = r.el.style.height = `${size}px`;
     r.el.style.left = `${r.x}px`;
     r.el.style.top = `${r.y}px`;
+    r.el.style.transform = `translate(-50%, -50%) rotate(${ang + Math.PI / 2}rad)`;
     px = r.x; py = r.y;
   });
 }
@@ -958,7 +974,7 @@ function evolve() {
   stage = 'butterfly';
   butterflyEl.src = 'assets/img/butterfly.svg';
   butterflyEl.alt = 'Mariposa';
-  butterflyEl.style.removeProperty('--flip');
+  butterflyEl.style.removeProperty('--rot');
   bodyEl.hidden = true;
   butterflyEl.classList.remove('evolve');
   void butterflyEl.offsetWidth;

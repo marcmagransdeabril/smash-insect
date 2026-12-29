@@ -62,7 +62,7 @@ html, body {
   width: 20vw;
   height: 10vh;
   object-fit: contain;
-  transform: translate(-50%, -50%) scaleX(var(--flip, 1)); /* --flip: the caterpillar looks where it goes */
+  transform: translate(-50%, -50%) rotate(var(--rot, 0deg)); /* --rot: the caterpillar faces where it goes */
   user-select: none;
   -webkit-user-select: none;
   -webkit-user-drag: none;
@@ -404,35 +404,17 @@ html, body {
   position: absolute;
   border-radius: 50%;
   background:
-    radial-gradient(circle at 50% 100%, transparent 0 52%, rgba(10, 111, 111, 0.75) 54% 62%, transparent 64%) 0 0 / 50% 50%,
+    radial-gradient(circle at 30% 50%, transparent 0 46%, rgba(10, 111, 111, 0.7) 48% 58%, transparent 60%) 0 0 / 100% 55%,
     radial-gradient(circle at 35% 30%, #8ff7f2, #1ec8c8 55%, #0a8a8a);
-  border: 0.4vmin solid #0a6f6f;
+  border: 0.35vmin solid #0a6f6f;
   transform: translate(-50%, -50%);
 }
 #dragon img.head {
   position: absolute;
-  width: 20vmin;
-  height: 16vmin;
+  width: 17vmin;
+  height: 13.6vmin;
   z-index: 1;
 }
-#dragon img.coil {
-  position: absolute;
-  height: 58vmin;
-  width: 38.5vmin;
-  transform: translate(-50%, -50%);
-}
-#dragon img.coil.unroll { animation: coil-open 0.7s ease-out forwards; }
-@keyframes coil-open {
-  to { opacity: 0; transform: translate(-50%, -50%) scale(1.25); }
-}
-#dragon.coiled-pose img.head, #dragon.coiled-pose img.tail, #dragon.coiled-pose i { display: none; }
-#dragon img.tail {
-  position: absolute;
-  width: 9vmin;
-  height: 5.4vmin;
-}
-#dragon.coiled { animation: dragon-breathe 0.8s ease-in-out infinite alternate; }
-@keyframes dragon-breathe { to { filter: brightness(1.25); } }
 #dragon img.head.hit { filter: brightness(2.5) saturate(0.4); }
 #dragon .dying { animation: dragon-die 0.5s ease-in forwards; }
 @keyframes dragon-die { to { opacity: 0; filter: brightness(3); } }
@@ -467,6 +449,7 @@ html, body {
 #caterpillar-body img {
   position: absolute;
   transform: translate(-50%, -50%);
+  z-index: 0;
   user-select: none;
   -webkit-user-select: none;
   -webkit-user-drag: none;
@@ -477,13 +460,13 @@ html, body {
   animation: caterpillar-squashed 0.7s cubic-bezier(0.2, 0.9, 0.3, 1) forwards;
 }
 @keyframes caterpillar-squashed {
-  0%   { transform: translate(-50%, -50%) scale(var(--flip, 1), 1); filter: none; }
-  25%  { transform: translate(-50%, -50%) scale(calc(1.3 * var(--flip, 1)), 0.55); }
-  100% { transform: translate(-50%, -30%) scale(calc(2.1 * var(--flip, 1)), 0.13); filter: saturate(0.8) brightness(0.8); }
+  0%   { transform: translate(-50%, -50%) rotate(var(--rot, 0deg)) scale(1, 1); filter: none; }
+  25%  { transform: translate(-50%, -50%) rotate(0deg) scale(1.3, 0.55); }
+  100% { transform: translate(-50%, -30%) rotate(0deg) scale(2.1, 0.13); filter: saturate(0.8) brightness(0.8); }
 }
 #caterpillar-body.squashed img {
   animation: ring-squashed 0.7s cubic-bezier(0.2, 0.9, 0.3, 1) forwards;
 }
 @keyframes ring-squashed {
-  to { transform: translate(-50%, -20%) scale(1.8, 0.1); filter: saturate(0.8) brightness(0.75); }
+  to { transform: translate(-50%, -20%) rotate(0deg) scale(1.8, 0.1); filter: saturate(0.8) brightness(0.75); }
 }
