@@ -34,7 +34,8 @@ const BUTTERFLY_SPEED = 0.8;
 const EVOLVE_AT_SCORE = 150;
 const BUTTERFLY_COOLDOWN_FACTOR = 0.5;
 let stage = 'caterpillar';
-const CATERPILLAR_RINGS = 4;       // body rings behind the head: head + 4 rings = 5 segments
+const CATERPILLAR_RINGS = 4;       // at most 4 body rings behind the head: head + 4 rings = 5 segments
+const RING_EVERY_SCORE = 30;       // it starts as a head only and gains a ring every 30 points
 const RING_GAP = 0.062;            // distance between rings, as a fraction of the screen height
 const RING_SIZES = [0.08, 0.076, 0.072, 0.068]; // ring diameters, as a fraction of the screen height
 const CATERPILLAR_TURN = 9;        // radians per second the head can turn
@@ -218,7 +219,8 @@ function stepSpiders(now) {
       }
     }
     renderSpider(sp);
-    if (Math.abs(sp.x - butterfly.x) <= 0.07 && Math.abs(sp.y - butterfly.y) <= 0.035) {
+    if ((Math.abs(sp.x - butterfly.x) <= 0.07 && Math.abs(sp.y - butterfly.y) <= 0.035)
+        || touchesBody(sp.x * window.innerWidth, sp.y * window.innerHeight, 0.03 * window.innerHeight)) {
       if (shield) { // the shield takes the hit and is gone; the spider is sent back to an edge
         breakShield();
         placeSpiderAtEdge(sp);
@@ -256,6 +258,8 @@ function launchTornado() {
   };
   tornadoReadyAt = now + TORNADO_COOLDOWN * (stage === 'butterfly' ? BUTTERFLY_COOLDOWN_FACTOR : 1) * 1000;
   tornadoBtn.disabled = true;
+  // the funnel leans along the way it travels (drawn upright = travelling up)
+  tornadoEl.style.setProperty('--tilt', `${Math.atan2(dir.y, dir.x) * 180 / Math.PI + 90}deg`);
   tornadoEl.hidden = false;
   renderTornado();
   playTornadoSound();
@@ -611,7 +615,8 @@ function stepBoss(now) {
       shootWeb();
     }
     // touching the big spider is deadly too (the shield takes one hit and pushes it back)
-    if (Math.abs(boss.x - butterfly.x) <= 0.12 && Math.abs(boss.y - butterfly.y) <= 0.07) {
+    if ((Math.abs(boss.x - butterfly.x) <= 0.12 && Math.abs(boss.y - butterfly.y) <= 0.07)
+        || touchesBody(boss.x * w, boss.y * h, 0.09 * m)) {
       if (shield) {
         breakShield();
         placeSpiderAtEdge(boss);
@@ -629,7 +634,7 @@ function stepBoss(now) {
     web.el.style.left = `${web.x}px`;
     web.el.style.top = `${web.y}px`;
     if (web.x < -50 || web.y < -50 || web.x > w + 50 || web.y > h + 50) { removeWeb(web); continue; }
-    if (Math.hypot(web.x - butterfly.x * w, web.y - butterfly.y * h) <= WEB_RADIUS * m) {
+    if (Math.hypot(web.x - butterfly.x * w, web.y - butterfly.y * h) <= WEB_RADIUS * m || touchesBody(web.x, web.y, WEB_RADIUS * m * 0.6)) {
       removeWeb(web);
       if (shield) breakShield();
       else catchButterfly();
@@ -851,7 +856,8 @@ function stepDragon(now) {
     }
     // the head is deadly (the shield absorbs one touch)
     if (now >= dragonGraceUntil
-        && Math.abs(head.x - bx) <= 0.07 * w + 0.04 * m && Math.abs(head.y - by) <= 0.035 * h + 0.04 * m) {
+        && ((Math.abs(head.x - bx) <= 0.07 * w + 0.04 * m && Math.abs(head.y - by) <= 0.035 * h + 0.04 * m)
+            || touchesBody(head.x, head.y, 0.06 * m))) {
       if (shield) {
         breakShield();
         dragonGraceUntil = now + DRAGON_GRACE_MS;
@@ -867,7 +873,7 @@ function stepDragon(now) {
     f.el.style.left = `${f.x}px`;
     f.el.style.top = `${f.y}px`;
     if (f.x < -50 || f.y < -50 || f.x > w + 50 || f.y > h + 50) { removeFire(f); continue; }
-    if (Math.hypot(f.x - bx, f.y - by) <= FIRE_RADIUS * m + 0.03 * m) {
+    if (Math.hypot(f.x - bx, f.y - by) <= FIRE_RADIUS * m + 0.03 * m || touchesBody(f.x, f.y, FIRE_RADIUS * m * 0.6)) {
       removeFire(f);
       if (shield) breakShield();
       else { butterflyKilled = true; return; }
@@ -915,19 +921,41 @@ function renderScore() {
 function setScore(n) {
   score = Math.max(0, Math.min(99999, n));
   renderScore();
-  if (stage === 'caterpillar' && score >= EVOLVE_AT_SCORE) evolve();
+  if (stage === 'caterpillar') {
+    if (score >= EVOLVE_AT_SCORE) evolve();
+    else growCaterpillar();
+  }
 }
 
 
 // The caterpillar moves in sections: each ring follows the one in front of it, keeping its distance,
 // so the body bends along the path the head took.
-for (let i = 0; i < CATERPILLAR_RINGS; i++) {
+// A new ring appears behind the last one. Every ring is a bigger target for the enemies: it is
+// harder to dodge them the longer the caterpillar is.
+function addRing() {
+  const h = window.innerHeight, w = window.innerWidth;
   const el = document.createElement('img');
   el.src = 'assets/img/caterpillar-segment.svg';
   el.alt = '';
+  el.className = 'grow';
+  setTimeout(() => el.classList.remove('grow'), 500);
   bodyEl.appendChild(el);
-  const h0 = window.innerHeight;
-  rings.push({ x: butterfly.x * window.innerWidth, y: butterfly.y * h0 + (i + 1) * RING_GAP * h0, el });
+  const prev = rings.length ? rings[rings.length - 1] : { x: butterfly.x * w, y: butterfly.y * h };
+  const want = RING_GAP * h;
+  rings.push({ x: prev.x - Math.cos(catHeading) * want, y: prev.y - Math.sin(catHeading) * want, el });
+  playGrowSound();
+}
+
+function growCaterpillar() {
+  const wanted = Math.min(CATERPILLAR_RINGS, Math.floor(score / RING_EVERY_SCORE));
+  while (rings.length < wanted) addRing();
+}
+
+// true if a circle (centre and radius in pixels) touches any body ring of the caterpillar
+function touchesBody(x, y, radius) {
+  if (stage !== 'caterpillar') return false;
+  const h = window.innerHeight;
+  return rings.some((r, i) => Math.hypot(r.x - x, r.y - y) <= RING_SIZES[i] * h * 0.45 + radius);
 }
 
 let lastRingT = performance.now();
@@ -985,6 +1013,7 @@ function evolve() {
 }
 
 function addScore(n) {
+  if (n > 0) playCoinSound();
   setScore(score + n);
 }
 
@@ -1067,6 +1096,43 @@ function playSquish(ctx, t) {
   o.connect(og).connect(ctx.destination);
   o.start(t);
   o.stop(t + 0.32);
+}
+
+// Coin: the classic two-note "ba-ding" (B5 then E6, square wave), played on every point.
+function playCoinSound() {
+  const ctx = getAudio();
+  if (!ctx || ctx.state !== 'running') return;
+  const t = ctx.currentTime + 0.005;
+  [[988, 0.07, 0.07], [1319, 0.3, 0.07]].forEach(([f, dur], i) => {
+    const o = ctx.createOscillator();
+    o.type = 'square';
+    o.frequency.value = f;
+    const g = ctx.createGain();
+    const t0 = t + (i ? 0.07 : 0);
+    g.gain.setValueAtTime(0.09, t0);
+    g.gain.setValueAtTime(0.09, t0 + (i ? 0.06 : dur * 0.9));
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.connect(g).connect(ctx.destination);
+    o.start(t0);
+    o.stop(t0 + dur + 0.02);
+  });
+}
+
+// A short rising blip when the caterpillar grows a ring.
+function playGrowSound() {
+  const ctx = getAudio();
+  if (!ctx || ctx.state !== 'running') return;
+  const t = ctx.currentTime + 0.01;
+  const o = ctx.createOscillator();
+  o.type = 'triangle';
+  o.frequency.setValueAtTime(300, t);
+  o.frequency.exponentialRampToValueAtTime(700, t + 0.15);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.12, t);
+  g.gain.linearRampToValueAtTime(0, t + 0.16);
+  o.connect(g).connect(ctx.destination);
+  o.start(t);
+  o.stop(t + 0.17);
 }
 
 // Happy rising 8-bit arpeggio (C5 E5 G5 C6 E6) when the rainbow shield is picked up.
