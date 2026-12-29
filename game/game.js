@@ -105,6 +105,83 @@ function collectBalls() {
   }
 }
 
+// Red hairy spiders chase the butterfly by hopping, always slower than it:
+// ~0.5 screen heights/s while hopping, ~0.17 on average, against 0.8 for the butterfly's arrow keys.
+// More spiders appear as time passes. Touching one kills the butterfly: GAME OVER.
+const SPIDER_START_DELAY = 3;     // seconds before the first spider starts hopping
+const SPIDER_WAIT = 0.7;          // seconds resting between hops
+const SPIDER_HOP_SECONDS = 0.35;
+const SPIDER_HOP_DIST = 0.18;     // hop length, as a fraction of the screen height
+let butterflyKilled = false;
+const SPIDER_SPAWN_EVERY = 8;     // a new spider every 8 seconds
+const SPIDER_MAX = 12;
+const spiders = [];
+const spidersEl = document.getElementById('spiders');
+
+function placeSpiderAtEdge(sp) {
+  do { // random point on a screen edge, never close to the butterfly
+    const side = Math.floor(Math.random() * 4);
+    const r = Math.random();
+    sp.x = side === 0 ? 0 : side === 1 ? 1 : r;
+    sp.y = side === 2 ? 0 : side === 3 ? 1 : r;
+  } while (Math.hypot(sp.x - butterfly.x, sp.y - butterfly.y) < 0.4);
+  sp.wait = SPIDER_WAIT;
+  sp.hop = 0;
+}
+
+function renderSpider(sp) {
+  const arc = sp.hop > 0 ? Math.sin((1 - sp.hop / SPIDER_HOP_SECONDS) * Math.PI) * 0.04 : 0;
+  sp.el.style.left = `${sp.x * 100}%`;
+  sp.el.style.top = `${(sp.y - arc) * 100}%`;
+}
+
+function spawnSpider(delay = 0) {
+  const el = document.createElement('img');
+  el.src = 'assets/img/spider.svg';
+  el.alt = '';
+  spidersEl.appendChild(el);
+  const sp = { x: 0, y: 0, wait: 0, hop: 0, vx: 0, vy: 0, el };
+  placeSpiderAtEdge(sp);
+  sp.wait += delay;
+  renderSpider(sp);
+  spiders.push(sp);
+}
+spawnSpider(SPIDER_START_DELAY);
+
+let lastSpiderT = performance.now();
+function stepSpiders(now) {
+  const dt = Math.min(0.05, (now - lastSpiderT) / 1000);
+  lastSpiderT = now;
+  if (gameIsOver) return;
+  const elapsed = (now - startedAt) / 1000;
+  if (spiders.length < SPIDER_MAX && elapsed >= spiders.length * SPIDER_SPAWN_EVERY) spawnSpider();
+  const w = window.innerWidth, h = window.innerHeight;
+  for (const sp of spiders.slice()) {
+    if (sp.hop > 0) {
+      const step = Math.min(dt, sp.hop);
+      sp.x = clamp01(sp.x + sp.vx * step);
+      sp.y = clamp01(sp.y + sp.vy * step);
+      sp.hop -= step;
+    } else {
+      sp.wait -= dt;
+      if (sp.wait <= 0) { // jump toward the butterfly (distances measured in pixels)
+        const dx = (butterfly.x - sp.x) * w, dy = (butterfly.y - sp.y) * h;
+        const dist = Math.hypot(dx, dy) || 1;
+        const len = Math.min(dist, SPIDER_HOP_DIST * h);
+        sp.vx = (dx / dist) * len / w / SPIDER_HOP_SECONDS;
+        sp.vy = (dy / dist) * len / h / SPIDER_HOP_SECONDS;
+        sp.hop = SPIDER_HOP_SECONDS;
+        sp.wait = SPIDER_WAIT;
+      }
+    }
+    renderSpider(sp);
+    if (Math.abs(sp.x - butterfly.x) <= 0.07 && Math.abs(sp.y - butterfly.y) <= 0.035) {
+      butterflyKilled = true;
+      return;
+    }
+  }
+}
+
 const timerEl = document.getElementById('timer');
 const scoreEl = document.getElementById('score');
 
@@ -264,6 +341,24 @@ function playGameOverSound(retry = false) {
   }
 }
 
+// After GAME OVER, a click, tap or any key starts a new game. Input is ignored for a moment
+// so the key or finger that was still moving the butterfly doesn't restart it by accident.
+const RESTART_DELAY_MS = 800;
+let restartReadyAt = Infinity;
+const tryAgainEl = document.getElementById('tryagain');
+
+function showTryAgain() {
+  tryAgainEl.hidden = false;
+  restartReadyAt = performance.now() + RESTART_DELAY_MS;
+}
+
+function restartGame() {
+  if (!gameIsOver || performance.now() < restartReadyAt) return;
+  location.reload();
+}
+window.addEventListener('keydown', restartGame);
+window.addEventListener('pointerdown', restartGame);
+
 const gameOverEl = document.getElementById('gameover');
 const startedAt = performance.now();
 
@@ -272,11 +367,15 @@ function tick() {
   timeLeft = Math.max(0, GAME_SECONDS + bonusSeconds - (now - startedAt) / 1000);
   stepMovement(now);
   collectBalls();
+  stepSpiders(now);
   renderTime();
-  if (timeLeft === 0) {
+  if (timeLeft === 0 || butterflyKilled) {
     gameIsOver = true;
+    butterflyEl.classList.add('drained');
+    rainbowEl.classList.remove('show');
     gameOverEl.hidden = false;
     playGameOverSound();
+    showTryAgain();
     return;
   }
   requestAnimationFrame(tick);

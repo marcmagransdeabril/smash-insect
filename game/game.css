@@ -114,3 +114,69 @@ html, body {
   60%  { opacity: 1; }
   100% { opacity: 0; transform: translate(-50%, -50%) scale(1.2); }
 }
+
+/* Red spiders: they hop toward the butterfly (positions set by game.js) */
+#spiders {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+#spiders img {
+  position: absolute;
+  width: 16vmin;
+  height: 8vmin;
+  transform: translate(-50%, -50%);
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-user-drag: none;
+}
+
+/* Game over: the butterfly is drained like a spider's prey. It twitches, its colour drains
+   away and it is left squeezed into a dry, pale husk. */
+#butterfly.drained {
+  animation: butterfly-drained 2.2s ease-in forwards;
+}
+
+@keyframes butterfly-drained {
+  0%   { transform: translate(-50%, -50%) scale(1, 1) rotate(0deg);
+         filter: none; opacity: 1; }
+  10%  { transform: translate(-50%, -50%) scale(1.08, 0.92) rotate(-6deg); }
+  20%  { transform: translate(-50%, -50%) scale(0.95, 1.05) rotate(6deg);
+         filter: saturate(0.8) brightness(0.95); }
+  30%  { transform: translate(-50%, -50%) scale(1.04, 0.96) rotate(-4deg); }
+  40%  { transform: translate(-50%, -50%) scale(0.8, 1) rotate(3deg);
+         filter: saturate(0.5) brightness(0.85); }
+  60%  { transform: translate(-50%, -50%) scale(0.55, 0.95) rotate(-2deg);
+         filter: saturate(0.25) brightness(0.7); }
+  80%  { transform: translate(-50%, -50%) scale(0.38, 0.9) rotate(1deg);
+         filter: saturate(0.12) brightness(0.62); }
+  100% { transform: translate(-50%, -50%) scale(0.28, 0.85) rotate(0deg);
+         filter: saturate(0.05) brightness(0.55) contrast(0.85); opacity: 0.85; }
+}
+
+/* TRY AGAIN under GAME OVER: rainbow gradient text whose colours keep sliding */
+#tryagain {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 62%;
+  text-align: center;
+  font-family: "Press Start 2P", ui-monospace, Menlo, Consolas, "Courier New", monospace;
+  font-size: min(4vw, 6vh);
+  color: transparent;
+  background: linear-gradient(90deg, red, orange, yellow, lime, cyan, blue, magenta, red) 0 0 / 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  width: fit-content;
+  margin: 0 auto;
+  animation: rainbow-slide 2s linear infinite;
+  user-select: none;
+  -webkit-user-select: none;
+  pointer-events: none;
+}
+#tryagain[hidden] { display: none; }
+
+@keyframes rainbow-slide {
+  to { background-position: -200% 0; }
+}

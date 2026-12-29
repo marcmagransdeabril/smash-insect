@@ -75,6 +75,7 @@ test('timer and score are JavaScript variables of the page', async ({ page }) =>
 test('timer counts down with milliseconds and stops at 0:00.000', async ({ page }) => {
   await page.clock.install();
   await page.goto('./game/');
+  await page.evaluate(() => { spiders.length = 0; window.spawnSpider = () => {}; }); // test the clock, not the spiders
   await expect(page.locator('#timer')).toHaveText(/^(1:00|0:59)\.\d{3}$/);
   await page.clock.runFor(1500);
   await expect(page.locator('#timer')).toHaveText(/^0:58\.[45]\d\d$/);
@@ -86,6 +87,7 @@ test('timer counts down with milliseconds and stops at 0:00.000', async ({ page 
 test('at zero it shows GAME OVER in red retro font', async ({ page }) => {
   await page.clock.install();
   await page.goto('./game/');
+  await page.evaluate(() => { spiders.length = 0; window.spawnSpider = () => {}; }); // test the clock, not the spiders
   const go = page.locator('#gameover');
   await expect(go).toBeHidden();
   await page.clock.runFor(61000);
@@ -255,7 +257,7 @@ test('rainbow ball plays a happy sound, white ball does not', async ({ page }) =
 test('rainbow bonus really extends the game by 5 seconds', async ({ page }) => {
   await page.clock.install();
   await page.goto('./game/');
-  await page.evaluate(() => { balls[0].rainbow = true; balls[0].x = butterfly.x; balls[0].y = butterfly.y; });
+  await page.evaluate(() => { spiders.length = 0; window.spawnSpider = () => {}; balls[0].rainbow = true; balls[0].x = butterfly.x; balls[0].y = butterfly.y; });
   await page.clock.runFor(100);
   await page.clock.runFor(60000);   // normally over by now
   await expect(page.locator('#gameover')).toBeHidden();
@@ -301,6 +303,7 @@ test('arrow keys move the butterfly, also diagonally, and stop at the screen edg
 test('the butterfly cannot move after GAME OVER', async ({ page }) => {
   await page.clock.install();
   await page.goto('./game/');
+  await page.evaluate(() => { spiders.length = 0; window.spawnSpider = () => {}; });
   await page.clock.runFor(61000);
   await expect(page.locator('#gameover')).toBeVisible();
   await page.keyboard.down('ArrowLeft');
@@ -342,5 +345,185 @@ test.describe('touch gameplay', () => {
   test('the game page disables browser scroll/zoom gestures', async ({ page }) => {
     await page.goto('./game/');
     expect(await page.evaluate(() => getComputedStyle(document.body).touchAction)).toBe('none');
+  });
+});
+
+test('red spiders hop toward the butterfly', async ({ page }) => {
+  await page.clock.install();
+  await page.goto('./game/');
+  await expect(page.locator('#spiders img')).toHaveCount(1);
+  const dist = () => page.evaluate(() => spiders.map(s =>
+    Math.hypot((s.x - butterfly.x) * innerWidth, (s.y - butterfly.y) * innerHeight)));
+  const before = await dist();
+  await page.clock.runFor(2500);
+  expect(await dist()).toEqual(before);   // still waiting at the start
+  await page.clock.runFor(1500);
+  const after = await dist();
+  after.forEach((d, i) => expect(d).toBeLessThan(before[i]));
+});
+
+test('touching a spider kills the butterfly: GAME OVER', async ({ page }) => {
+  await page.clock.install();
+  await page.goto('./game/');
+  await expect(page.locator('#gameover')).toBeHidden();
+  await page.evaluate(() => { spiders[0].x = butterfly.x; spiders[0].y = butterfly.y; });
+  await page.clock.runFor(100);
+  await expect(page.locator('#gameover')).toBeVisible();
+  await expect(page.locator('#gameover')).toHaveText('GAME OVER');
+});
+
+test('more spiders appear over time and hop slower than the butterfly', async ({ page }) => {
+  await page.clock.install();
+  await page.goto('./game/');
+  await page.clock.runFor(100);
+  const count = () => page.evaluate(() => spiders.length);
+  const c0 = await count();
+  await page.clock.runFor(20000);
+  expect(await count()).toBeGreaterThan(c0);
+  expect(await page.evaluate(() => (SPIDER_HOP_DIST / SPIDER_HOP_SECONDS) < BUTTERFLY_SPEED)).toBe(true);
+});
+
+test.describe('drained butterfly', () => {
+  const widthOf = (page) => page.locator('#butterfly').evaluate(e => e.getBoundingClientRect().width);
+
+  test('butterfly is normal while playing', async ({ page }) => {
+    await page.goto('./game/');
+    await expect(page.locator('#butterfly')).not.toHaveClass(/drained/);
+    expect(await page.locator('#butterfly').evaluate(e => getComputedStyle(e).animationName)).toBe('none');
+  });
+
+  test('a spider kill starts the drained animation', async ({ page }) => {
+    await page.clock.install();
+    await page.goto('./game/');
+    await page.evaluate(() => { spiders[0].x = butterfly.x; spiders[0].y = butterfly.y; });
+    await page.clock.runFor(100);
+    const b = page.locator('#butterfly');
+    await expect(b).toHaveClass(/drained/);
+    expect(await b.evaluate(e => getComputedStyle(e).animationName)).toBe('butterfly-drained');
+  });
+
+  test('it ends squeezed narrow and with its colour drained', async ({ page }) => {
+    await page.clock.install();
+    await page.goto('./game/');
+    const full = await widthOf(page);
+    await page.evaluate(() => { spiders[0].x = butterfly.x; spiders[0].y = butterfly.y; });
+    await page.clock.runFor(100);
+    await expect.poll(() => widthOf(page), { timeout: 6000 }).toBeLessThan(full * 0.35);
+    const b = page.locator('#butterfly');
+    await expect.poll(() => b.evaluate(e => getComputedStyle(e).filter), { timeout: 6000 }).toContain('saturate(0.05)');
+    // the husk stays squeezed after the animation ends
+    expect(await widthOf(page)).toBeLessThan(full * 0.35);
+  });
+
+  test('it passes through intermediate frames (a real sequence)', async ({ page }) => {
+    await page.clock.install();
+    await page.goto('./game/');
+    const full = await widthOf(page);
+    await page.evaluate(() => { spiders[0].x = butterfly.x; spiders[0].y = butterfly.y; });
+    await page.clock.runFor(100);
+    await page.waitForTimeout(700);
+    const mid = await widthOf(page);
+    expect(mid).toBeGreaterThan(full * 0.3);
+    await expect.poll(() => widthOf(page), { timeout: 6000 }).toBeLessThan(full * 0.35);
+  });
+
+  test('running out of time drains it too', async ({ page }) => {
+    await page.clock.install();
+    await page.goto('./game/');
+    await page.evaluate(() => { spiders.length = 0; window.spawnSpider = () => {}; });
+    await page.clock.runFor(61000);
+    await expect(page.locator('#butterfly')).toHaveClass(/drained/);
+  });
+
+  test('the rainbow ring is hidden when the butterfly dies', async ({ page }) => {
+    await page.clock.install();
+    await page.goto('./game/');
+    await page.evaluate(() => { showRainbow(); spiders[0].x = butterfly.x; spiders[0].y = butterfly.y; });
+    await page.clock.runFor(100);
+    await expect(page.locator('#rainbow')).not.toHaveClass(/show/);
+  });
+});
+
+test.describe('try again', () => {
+  const dieBySpider = async (page) => {
+    await page.clock.install();
+    await page.goto('./game/');
+    await page.evaluate(() => { window.__marker = 1; spiders[0].x = butterfly.x; spiders[0].y = butterfly.y; });
+    await page.clock.runFor(100);
+    await expect(page.locator('#gameover')).toBeVisible();
+  };
+
+  test('TRY AGAIN is hidden while playing and shown under GAME OVER', async ({ page }) => {
+    await page.goto('./game/');
+    await expect(page.locator('#tryagain')).toBeHidden();
+    await dieBySpider(page);
+    const t = page.locator('#tryagain');
+    await expect(t).toBeVisible();
+    await expect(t).toHaveText('TRY AGAIN');
+    const go = await page.locator('#gameover').evaluate(e => {
+      const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect().bottom;
+    });
+    expect((await t.boundingBox()).y).toBeGreaterThan(go);
+  });
+
+  test('it is a rainbow gradient that moves', async ({ page }) => {
+    await dieBySpider(page);
+    const t = page.locator('#tryagain');
+    const css = await t.evaluate(e => { const c = getComputedStyle(e); return [c.backgroundImage, c.animationName, c.color]; });
+    expect(css[0]).toContain('linear-gradient');
+    expect(css[0]).toContain('255, 0, 0');
+    expect(css[1]).toBe('rainbow-slide');
+    expect(css[2]).toBe('rgba(0, 0, 0, 0)');
+    const pos = () => t.evaluate(e => getComputedStyle(e).backgroundPositionX);
+    const a = await pos();
+    await expect.poll(pos).not.toBe(a);
+  });
+
+  test('also shown when time runs out', async ({ page }) => {
+    await page.clock.install();
+    await page.goto('./game/');
+    await page.evaluate(() => { spiders.length = 0; window.spawnSpider = () => {}; });
+    await page.clock.runFor(61000);
+    await expect(page.locator('#tryagain')).toBeVisible();
+  });
+
+  test('input right after game over is ignored', async ({ page }) => {
+    await dieBySpider(page);
+    await page.keyboard.press('ArrowLeft');
+    await page.mouse.click(50, 300);
+    expect(await page.evaluate(() => window.__marker)).toBe(1);
+    await expect(page.locator('#gameover')).toBeVisible();
+  });
+
+  test('any key starts a new game', async ({ page, isMobile }) => {
+    test.skip(isMobile, 'no keyboard on phones');
+    await dieBySpider(page);
+    await page.clock.runFor(1000);
+    await page.keyboard.press('KeyX');
+    await page.waitForFunction(() => window.__marker === undefined);
+    await expect(page.locator('#gameover')).toBeHidden();
+    await expect(page.locator('#tryagain')).toBeHidden();
+    await expect(page.locator('#score')).toHaveText('00000');
+    await expect(page.locator('#butterfly')).not.toHaveClass(/drained/);
+  });
+
+  test('a mouse click starts a new game', async ({ page, isMobile }) => {
+    test.skip(isMobile, 'covered by tap test');
+    await dieBySpider(page);
+    await page.clock.runFor(1000);
+    await page.mouse.click(200, 200);
+    await page.waitForFunction(() => window.__marker === undefined);
+    await expect(page.locator('#gameover')).toBeHidden();
+  });
+
+  test.describe('touch', () => {
+    test.use({ hasTouch: true });
+    test('a tap starts a new game', async ({ page }) => {
+      await dieBySpider(page);
+      await page.clock.runFor(1000);
+      await page.touchscreen.tap(200, 200);
+      await page.waitForFunction(() => window.__marker === undefined);
+      await expect(page.locator('#gameover')).toBeHidden();
+    });
   });
 });
