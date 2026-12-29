@@ -34,6 +34,12 @@ const BUTTERFLY_SPEED = 0.8;
 const EVOLVE_AT_SCORE = 150;
 const BUTTERFLY_COOLDOWN_FACTOR = 0.5;
 let stage = 'caterpillar';
+const CATERPILLAR_RINGS = 4;       // body rings behind the head
+const RING_GAP = 0.085;            // distance between rings, as a fraction of the screen height
+const RING_SIZES = [0.078, 0.072, 0.066, 0.058]; // ring diameters, as a fraction of the screen height
+const RING_FOLLOW = 2.6;           // how fast a ring catches up, in screen heights per second
+const bodyEl = document.getElementById('caterpillar-body');
+const rings = [];
 new Image().src = 'assets/img/butterfly.svg'; // preload, so the change is instant
 const heldKeys = new Set();
 const ARROWS = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'];
@@ -904,11 +910,56 @@ function setScore(n) {
   if (stage === 'caterpillar' && score >= EVOLVE_AT_SCORE) evolve();
 }
 
+
+// The caterpillar moves in sections: each ring follows the one in front of it, keeping its distance,
+// so the body bends along the path the head took.
+for (let i = 0; i < CATERPILLAR_RINGS; i++) {
+  const el = document.createElement('img');
+  el.src = 'assets/img/caterpillar-segment.svg';
+  el.alt = '';
+  bodyEl.appendChild(el);
+  const h0 = window.innerHeight;
+  rings.push({ x: butterfly.x * window.innerWidth - (i + 1) * RING_GAP * h0, y: butterfly.y * h0, el });
+}
+
+let lastRingT = performance.now();
+let lastHeadX = butterfly.x * window.innerWidth;
+function stepCaterpillar(now) {
+  const dt = Math.min(0.05, (now - lastRingT) / 1000);
+  lastRingT = now;
+  if (stage !== 'caterpillar' || gameIsOver) return;
+  const w = window.innerWidth, h = window.innerHeight;
+  const hx = butterfly.x * w, hy = butterfly.y * h;
+  if (Math.abs(hx - lastHeadX) > 1) { // the head looks where it is going
+    butterflyEl.style.setProperty('--flip', hx < lastHeadX ? '-1' : '1');
+    lastHeadX = hx;
+  }
+  let px = hx, py = hy;
+  rings.forEach((r, i) => {
+    const dx = px - r.x, dy = py - r.y, d = Math.hypot(dx, dy);
+    const want = RING_GAP * h;
+    if (d > want) { // slide toward the spot at the right distance, at a limited speed
+      const tx = px - dx / d * want, ty = py - dy / d * want;
+      const mx = tx - r.x, my = ty - r.y, md = Math.hypot(mx, my);
+      const step = Math.min(md, RING_FOLLOW * h * dt);
+      r.x += mx / md * step;
+      r.y += my / md * step;
+    }
+    const size = RING_SIZES[i] * h;
+    r.el.style.width = r.el.style.height = `${size}px`;
+    r.el.style.left = `${r.x}px`;
+    r.el.style.top = `${r.y}px`;
+    px = r.x; py = r.y;
+  });
+}
+
 // The caterpillar turns into a butterfly.
 function evolve() {
   stage = 'butterfly';
   butterflyEl.src = 'assets/img/butterfly.svg';
   butterflyEl.alt = 'Mariposa';
+  butterflyEl.style.removeProperty('--flip');
+  bodyEl.hidden = true;
   butterflyEl.classList.remove('evolve');
   void butterflyEl.offsetWidth;
   butterflyEl.classList.add('evolve');
@@ -1081,6 +1132,7 @@ function tick() {
   const now = performance.now();
   timeLeft = Math.max(0, GAME_SECONDS - (now - startedAt) / 1000);
   stepMovement(now);
+  stepCaterpillar(now);
   stepPowers(now);
   collectBalls();
   stepSpiders(now);
@@ -1097,7 +1149,9 @@ function tick() {
     magnetEl.hidden = true;
     shieldEl.hidden = true;
     butterflyEl.classList.remove('evolve');
-    butterflyEl.classList.add('drained');
+    // a caterpillar is squashed flat, a butterfly is drained
+    butterflyEl.classList.add(stage === 'caterpillar' ? 'squashed' : 'drained');
+    bodyEl.classList.add('squashed');
     rainbowEl.classList.remove('show');
     gameOverEl.hidden = false;
     playGameOverSound();

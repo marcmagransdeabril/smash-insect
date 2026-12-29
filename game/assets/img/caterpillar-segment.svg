@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" role="img" aria-label="Anillo de oruga">
+<defs><radialGradient id="g" cx="35%" cy="30%" r="75%"><stop offset="0" stop-color="#d6ff7a"/><stop offset=".55" stop-color="#6fd82a"/><stop offset="1" stop-color="#3a9a16"/></radialGradient></defs>
+<path d="M60 176 l-6 22 M140 176 l6 22" stroke="#2a6e10" stroke-width="9" stroke-linecap="round"/>
+<circle cx="100" cy="100" r="88" fill="url(#g)" stroke="#2a6e10" stroke-width="6"/>
+<path d="M44 76 Q100 36 156 76" fill="none" stroke="#ffe34d" stroke-width="12" stroke-linecap="round"/>
+<circle cx="64" cy="128" r="11" fill="#ff7a5a" opacity=".8"/><circle cx="136" cy="128" r="11" fill="#ff7a5a" opacity=".8"/>
+</svg>
