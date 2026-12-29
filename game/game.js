@@ -11,12 +11,19 @@ let butterfly = { x: 0.5, y: 0.9 };
 const butterflyEl = document.getElementById('butterfly');
 
 const rainbowEl = document.getElementById('rainbow');
+const shieldEl = document.getElementById('shield');
+const magnetEl = document.getElementById('magnet');
+const webnetEl = document.getElementById('webnet');
 
 function renderButterfly() {
   rainbowEl.style.left = `${butterfly.x * 100}%`;
   rainbowEl.style.top = `${butterfly.y * 100}%`;
   butterflyEl.style.left = `${butterfly.x * 100}%`;
   butterflyEl.style.top = `${butterfly.y * 100}%`;
+  for (const el of [shieldEl, magnetEl, webnetEl]) {
+    el.style.left = `${butterfly.x * 100}%`;
+    el.style.top = `${butterfly.y * 100}%`;
+  }
 }
 
 // Movement: arrow keys (continuous) and finger/mouse drag (butterfly follows the pointer).
@@ -25,6 +32,13 @@ const heldKeys = new Set();
 const ARROWS = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'];
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
 let gameIsOver = false;
+let facing = { x: 0, y: -1 }; // last movement direction (unit vector in pixels); starts facing up
+
+function setFacing(dxPx, dyPx) {
+  const len = Math.hypot(dxPx, dyPx);
+  if (len < 2) return;
+  facing = { x: dxPx / len, y: dyPx / len };
+}
 let lastMoveT = performance.now();
 
 window.addEventListener('keydown', (e) => {
@@ -36,9 +50,12 @@ window.addEventListener('keyup', (e) => heldKeys.delete(e.key));
 window.addEventListener('blur', () => heldKeys.clear());
 
 function moveTo(e) {
-  if (gameIsOver) return;
-  butterfly.x = clamp01(e.clientX / window.innerWidth);
-  butterfly.y = clamp01(e.clientY / window.innerHeight);
+  if (gameIsOver || isStuck()) return;
+  const nx = clamp01(e.clientX / window.innerWidth);
+  const ny = clamp01(e.clientY / window.innerHeight);
+  setFacing((nx - butterfly.x) * window.innerWidth, (ny - butterfly.y) * window.innerHeight);
+  butterfly.x = nx;
+  butterfly.y = ny;
   renderButterfly();
 }
 window.addEventListener('pointerdown', (e) => {
@@ -53,20 +70,19 @@ window.addEventListener('pointermove', (e) => {
 function stepMovement(now) {
   const dt = Math.min(0.05, (now - lastMoveT) / 1000);
   lastMoveT = now;
-  if (gameIsOver || heldKeys.size === 0) return;
+  if (gameIsOver || isStuck() || heldKeys.size === 0) return;
   const dx = (heldKeys.has('ArrowRight') ? 1 : 0) - (heldKeys.has('ArrowLeft') ? 1 : 0);
   const dy = (heldKeys.has('ArrowDown') ? 1 : 0) - (heldKeys.has('ArrowUp') ? 1 : 0);
   if (!dx && !dy) return;
-  butterfly.x = clamp01(butterfly.x + dx * BUTTERFLY_SPEED * dt);
-  butterfly.y = clamp01(butterfly.y + dy * BUTTERFLY_SPEED * dt);
+  setFacing(dx * window.innerWidth, dy * window.innerHeight);
+  const speed = BUTTERFLY_SPEED * (speedActive() ? SPEED_BOOST : 1);
+  butterfly.x = clamp01(butterfly.x + dx * speed * dt);
+  butterfly.y = clamp01(butterfly.y + dy * speed * dt);
   renderButterfly();
 }
 
 // White balls at random positions (fractions of the screen), created once at start.
 const BALL_COUNT = 15;
-const RAINBOW_CHANCE = 0.2; // 1 in 5 balls is a rainbow ball
-const RAINBOW_BONUS_SECONDS = 5;
-let bonusSeconds = 0; // total time won from rainbow balls
 const balls = [];
 const ballsEl = document.getElementById('balls');
 const underButterfly = (b) =>
@@ -75,10 +91,9 @@ const underButterfly = (b) =>
 function spawnBall() {
   let b;
   do { // never spawn under the butterfly (it would be collected at once)
-    b = { x: Math.random(), y: Math.random(), rainbow: Math.random() < RAINBOW_CHANCE, el: null };
+    b = { x: Math.random(), y: Math.random(), el: null };
   } while (underButterfly(b));
   const el = document.createElement('i');
-  if (b.rainbow) el.className = 'rainbow';
   el.style.left = `${b.x * 100}%`;
   el.style.top = `${b.y * 100}%`;
   ballsEl.appendChild(el);
@@ -86,6 +101,17 @@ function spawnBall() {
   balls.push(b);
 }
 for (let i = 0; i < BALL_COUNT; i++) spawnBall();
+
+// The points won appear in green where the ball or spider was, then float up and fade.
+const popupsEl = document.getElementById('popups');
+function showPoints(n, x, y) {
+  const el = document.createElement('b');
+  el.textContent = `+${n}`;
+  el.style.left = `${Math.max(0.05, Math.min(0.95, x)) * 100}%`;
+  el.style.top = `${Math.max(0.08, Math.min(0.95, y)) * 100}%`;
+  popupsEl.appendChild(el);
+  setTimeout(() => el.remove(), 1000);
+}
 
 // A ball is collected (+1 point, and a new ball appears) when it is under the butterfly's 20% x 10% box.
 function collectBalls() {
@@ -95,11 +121,7 @@ function collectBalls() {
       b.el.remove();
       balls.splice(i, 1);
       spawnBall(); // a new ball replaces the collected one
-      if (b.rainbow) {
-        bonusSeconds += RAINBOW_BONUS_SECONDS;
-        showRainbow();
-        playRainbowSound();
-      }
+      showPoints(1, b.x, b.y);
       addScore(1);
     }
   }
@@ -148,13 +170,18 @@ function spawnSpider(delay = 0) {
 }
 spawnSpider(SPIDER_START_DELAY);
 
+let spidersSpawned = 1; // the first one is created at load
 let lastSpiderT = performance.now();
 function stepSpiders(now) {
   const dt = Math.min(0.05, (now - lastSpiderT) / 1000);
   lastSpiderT = now;
   if (gameIsOver) return;
   const elapsed = (now - startedAt) / 1000;
-  if (spiders.length < SPIDER_MAX && elapsed >= spiders.length * SPIDER_SPAWN_EVERY) spawnSpider();
+  // one more spider every SPIDER_SPAWN_EVERY seconds, whether or not earlier ones were killed
+  if (spiders.length < SPIDER_MAX && elapsed >= spidersSpawned * SPIDER_SPAWN_EVERY) {
+    spidersSpawned++;
+    spawnSpider();
+  }
   const w = window.innerWidth, h = window.innerHeight;
   for (const sp of spiders.slice()) {
     if (sp.hop > 0) {
@@ -176,10 +203,426 @@ function stepSpiders(now) {
     }
     renderSpider(sp);
     if (Math.abs(sp.x - butterfly.x) <= 0.07 && Math.abs(sp.y - butterfly.y) <= 0.035) {
+      if (shield) { // the shield takes the hit and is gone; the spider is sent back to an edge
+        breakShield();
+        placeSpiderAtEdge(sp);
+        renderSpider(sp);
+        continue;
+      }
       butterflyKilled = true;
       return;
     }
   }
+}
+
+// Tornado: Space (or the round button) launches a tornado that travels forward, in the direction
+// the butterfly last moved (up at the start). Spiders it touches vanish and give 10 points.
+const TORNADO_SECONDS = 0.9;
+const TORNADO_RANGE = 0.5;        // distance travelled, as a fraction of the smaller screen side
+const TORNADO_COOLDOWN = 2.5;     // seconds before it can be used again
+const TORNADO_RADIUS = 0.12;      // kill radius, as a fraction of the smaller screen side
+const TORNADO_POINTS = 10;
+const tornadoEl = document.getElementById('tornado');
+const tornadoBtn = document.getElementById('tornado-btn');
+let tornado = null;               // { x0, y0 (px), dx, dy (unit), t (seconds) } while active
+let tornadoReadyAt = 0;
+
+function launchTornado() {
+  const now = performance.now();
+  if (gameIsOver || tornado || now < tornadoReadyAt) return;
+  const w = window.innerWidth, h = window.innerHeight, m = Math.min(w, h);
+  tornado = {
+    x0: butterfly.x * w + facing.x * m * 0.1,
+    y0: butterfly.y * h + facing.y * m * 0.1,
+    dx: facing.x, dy: facing.y, t: 0,
+  };
+  tornadoReadyAt = now + TORNADO_COOLDOWN * 1000;
+  tornadoBtn.disabled = true;
+  tornadoEl.hidden = false;
+  renderTornado();
+  playTornadoSound();
+}
+
+function renderTornado() {
+  const m = Math.min(window.innerWidth, window.innerHeight);
+  const k = tornado.t / TORNADO_SECONDS;
+  tornado.x = tornado.x0 + tornado.dx * TORNADO_RANGE * m * k;
+  tornado.y = tornado.y0 + tornado.dy * TORNADO_RANGE * m * k;
+  tornadoEl.style.left = `${tornado.x}px`;
+  tornadoEl.style.top = `${tornado.y}px`;
+}
+
+function killSpider(sp) {
+  spiders.splice(spiders.indexOf(sp), 1);
+  sp.el.classList.add('dying');
+  setTimeout(() => sp.el.remove(), 400);
+  showPoints(TORNADO_POINTS, sp.x, sp.y);
+  addScore(TORNADO_POINTS);
+}
+
+let lastTornadoT = performance.now();
+function stepTornado(now) {
+  const dt = Math.min(0.05, (now - lastTornadoT) / 1000);
+  lastTornadoT = now;
+  if (!gameIsOver && !tornado && now >= tornadoReadyAt) tornadoBtn.disabled = false;
+  if (!tornado) return;
+  tornado.t = Math.min(TORNADO_SECONDS, tornado.t + dt);
+  renderTornado();
+  const w = window.innerWidth, h = window.innerHeight, r = TORNADO_RADIUS * Math.min(w, h);
+  for (const sp of spiders.slice()) {
+    if (Math.hypot(sp.x * w - tornado.x, sp.y * h - tornado.y) <= r) killSpider(sp);
+  }
+  for (const web of webs.slice()) {
+    if (Math.hypot(web.x - tornado.x, web.y - tornado.y) <= r) removeWeb(web);
+  }
+  if (boss && !tornado.hitBoss && Math.hypot(boss.x * w - tornado.x, boss.y * h - tornado.y) <= r + 0.12 * Math.min(w, h)) {
+    tornado.hitBoss = true; // one hit per tornado
+    hitBoss();
+  }
+  if (tornado.t >= TORNADO_SECONDS) {
+    tornado = null;
+    tornadoEl.hidden = true;
+  }
+}
+
+window.addEventListener('keydown', (e) => {
+  if (e.key !== ' ' && e.code !== 'Space') return;
+  e.preventDefault();
+  if (!e.repeat) launchTornado();
+});
+tornadoBtn.addEventListener('pointerdown', (e) => {
+  e.stopPropagation(); // don't let the butterfly jump to the button
+  launchTornado();
+});
+
+// Whoosh: a rising, wobbling noise sweep.
+function playTornadoSound() {
+  const ctx = getAudio();
+  if (!ctx || ctx.state !== 'running') return;
+  const t = ctx.currentTime + 0.01, dur = TORNADO_SECONDS;
+  const len = Math.floor(ctx.sampleRate * dur);
+  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+  const src = ctx.createBufferSource();
+  src.buffer = buf;
+  const bp = ctx.createBiquadFilter();
+  bp.type = 'bandpass';
+  bp.Q.value = 3;
+  bp.frequency.setValueAtTime(300, t);
+  bp.frequency.exponentialRampToValueAtTime(1500, t + dur);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(0.35, t + 0.15);
+  g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  src.connect(bp).connect(g).connect(ctx.destination);
+  src.start(t);
+  src.stop(t + dur);
+}
+
+// Power balls appear from time to time. Red: speed. Yellow: magnet. Blue: rainbow shield.
+const POWER_FIRST_AT = 5;         // seconds until the first power ball
+const POWER_EVERY = 8;            // then one more every 8 seconds
+const POWER_MAX_ON_SCREEN = 3;
+const POWER_TYPES = ['red', 'yellow', 'blue'];
+const SPEED_SECONDS = 8;
+const SPEED_BOOST = 2;            // arrow-key speed multiplier
+const MAGNET_SECONDS = 8;
+const MAGNET_RADIUS = 0.4;        // fraction of the smaller screen side
+const MAGNET_PULL = 0.7;          // smaller sides per second
+const BOLT_EVERY_MS = 45;
+const powerBalls = [];
+let powersSpawned = 0;
+let speedUntil = 0;
+let magnetUntil = 0;
+let shield = false;               // stays until a spider touches the butterfly
+let lastBoltAt = 0;
+let lastBolt = { x: butterfly.x, y: butterfly.y };
+const boltsEl = document.getElementById('bolts');
+const speedActive = () => performance.now() < speedUntil;
+const magnetActive = () => performance.now() < magnetUntil;
+
+function spawnPowerBall(type = POWER_TYPES[Math.floor(Math.random() * POWER_TYPES.length)], x, y) {
+  const b = { x, y, type, el: document.createElement('i') };
+  if (x === undefined) {
+    do { b.x = Math.random(); b.y = Math.random(); } while (underButterfly(b));
+  }
+  b.el.className = `power ${type}`;
+  b.el.style.left = `${b.x * 100}%`;
+  b.el.style.top = `${b.y * 100}%`;
+  ballsEl.appendChild(b.el);
+  powerBalls.push(b);
+  return b;
+}
+
+function applyPower(type) {
+  const now = performance.now();
+  if (type === 'red') speedUntil = now + SPEED_SECONDS * 1000;
+  if (type === 'yellow') { magnetUntil = now + MAGNET_SECONDS * 1000; magnetEl.hidden = false; }
+  if (type === 'blue') {
+    shield = true;
+    shieldEl.classList.remove('break');
+    shieldEl.hidden = false;
+    showRainbow();
+    playRainbowSound();
+    return;
+  }
+  playPowerSound(type);
+}
+
+function breakShield() {
+  shield = false;
+  shieldEl.classList.add('break');
+  setTimeout(() => { if (!shield) shieldEl.hidden = true; }, 500);
+  playShieldBreakSound();
+}
+
+function emitBolt() {
+  // a lightning bolt left behind the butterfly, pointing along its trail
+  const w = window.innerWidth, h = window.innerHeight, m = Math.min(w, h);
+  const el = document.createElement('i');
+  const rot = Math.atan2(facing.x, -facing.y) * 180 / Math.PI + (Math.random() * 20 - 10);
+  el.style.setProperty('--rot', `${rot}deg`);
+  el.style.left = `${butterfly.x * w - facing.x * m * 0.1}px`;
+  el.style.top = `${butterfly.y * h - facing.y * m * 0.1}px`;
+  boltsEl.appendChild(el);
+  setTimeout(() => el.remove(), 500);
+}
+
+let lastPowerT = performance.now();
+function stepPowers(now) {
+  const dt = Math.min(0.05, (now - lastPowerT) / 1000);
+  lastPowerT = now;
+  if (gameIsOver) return;
+  const elapsed = (now - startedAt) / 1000;
+  if (powerBalls.length < POWER_MAX_ON_SCREEN && elapsed >= POWER_FIRST_AT + powersSpawned * POWER_EVERY) {
+    powersSpawned++;
+    spawnPowerBall();
+  }
+  const w = window.innerWidth, h = window.innerHeight, m = Math.min(w, h);
+  // speed: lightning behind the butterfly while it moves
+  if (speedActive() && (butterfly.x !== lastBolt.x || butterfly.y !== lastBolt.y) && now - lastBoltAt >= BOLT_EVERY_MS) {
+    emitBolt();
+    lastBoltAt = now;
+  }
+  lastBolt = { x: butterfly.x, y: butterfly.y };
+  // magnet: balls close enough drift to the butterfly
+  if (magnetActive()) {
+    for (const b of [...balls, ...powerBalls]) {
+      const dx = (butterfly.x - b.x) * w, dy = (butterfly.y - b.y) * h;
+      const d = Math.hypot(dx, dy);
+      if (d > 0 && d <= MAGNET_RADIUS * m) {
+        const step = Math.min(d, MAGNET_PULL * m * dt);
+        b.x += (dx / d) * step / w;
+        b.y += (dy / d) * step / h;
+        b.el.style.left = `${b.x * 100}%`;
+        b.el.style.top = `${b.y * 100}%`;
+      }
+    }
+  } else if (!magnetEl.hidden) {
+    magnetEl.hidden = true;
+  }
+  // power balls are picked up like the others
+  for (let i = powerBalls.length - 1; i >= 0; i--) {
+    const b = powerBalls[i];
+    if (underButterfly(b)) {
+      b.el.remove();
+      powerBalls.splice(i, 1);
+      applyPower(b.type);
+    }
+  }
+}
+
+function playPowerSound(type) {
+  const ctx = getAudio();
+  if (!ctx || ctx.state !== 'running') return;
+  const seqs = { red: [330, 440, 587, 880], yellow: [523, 392, 523, 659], blue: [392, 523, 659, 784, 1047] };
+  let t = ctx.currentTime + 0.01;
+  for (const f of seqs[type]) {
+    const o = ctx.createOscillator();
+    o.type = 'triangle';
+    o.frequency.value = f;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.12, t);
+    g.gain.linearRampToValueAtTime(0, t + 0.1);
+    o.connect(g).connect(ctx.destination);
+    o.start(t);
+    o.stop(t + 0.1);
+    t += 0.06;
+  }
+}
+
+function playShieldBreakSound() {
+  const ctx = getAudio();
+  if (!ctx || ctx.state !== 'running') return;
+  const t = ctx.currentTime + 0.01;
+  const o = ctx.createOscillator();
+  o.type = 'sawtooth';
+  o.frequency.setValueAtTime(900, t);
+  o.frequency.exponentialRampToValueAtTime(80, t + 0.35);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.15, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + 0.35);
+  o.connect(g).connect(ctx.destination);
+  o.start(t);
+  o.stop(t + 0.36);
+}
+
+// Big blue spider: it arrives together with the 4th spider, creeps toward the butterfly and
+// shoots webs. A web that hits the butterfly holds it still for WEB_STUCK_SECONDS (the rainbow
+// shield blocks it). The tornado destroys webs and hurts the spider: BOSS_HP hits kill it.
+const BOSS_AT_SPIDERS = 4;
+const BOSS_HP = 3;
+const BOSS_HOP_SECONDS = 0.5;
+const BOSS_HOP_DIST = 0.1;        // fraction of the screen height per hop (slower than the red ones)
+const BOSS_WAIT = 1.2;
+const BOSS_WEB_EVERY = 3.5;       // seconds between webs
+const BOSS_FIRST_WEB = 2;
+const BOSS_POINTS_HIT = 10;
+const BOSS_POINTS_KILL = 50;
+const WEB_SPEED = 0.55;           // smaller screen sides per second
+const WEB_RADIUS = 0.07;
+const WEB_STUCK_SECONDS = 2;
+const websEl = document.getElementById('webs');
+const webs = [];
+let boss = null;
+let bossSpawned = false;
+let stuckUntil = 0;
+const isStuck = () => performance.now() < stuckUntil;
+
+function spawnBoss() {
+  bossSpawned = true;
+  const el = document.createElement('img');
+  el.src = 'assets/img/spider-blue.svg';
+  el.alt = '';
+  el.className = 'boss';
+  spidersEl.appendChild(el);
+  boss = { x: 0, y: 0, wait: BOSS_WAIT, hop: 0, vx: 0, vy: 0, hp: BOSS_HP, webIn: BOSS_FIRST_WEB, el };
+  placeSpiderAtEdge(boss);
+  boss.wait = BOSS_WAIT;
+  renderSpider(boss);
+  return boss;
+}
+
+function shootWeb() {
+  const w = window.innerWidth, h = window.innerHeight, m = Math.min(w, h);
+  const x0 = boss.x * w, y0 = boss.y * h;
+  const dx = butterfly.x * w - x0, dy = butterfly.y * h - y0;
+  const len = Math.hypot(dx, dy) || 1;
+  const el = document.createElement('img');
+  el.src = 'assets/img/web.svg';
+  el.alt = '';
+  websEl.appendChild(el);
+  const web = { x: x0, y: y0, vx: dx / len * WEB_SPEED * m, vy: dy / len * WEB_SPEED * m, el };
+  el.style.left = `${x0}px`;
+  el.style.top = `${y0}px`;
+  webs.push(web);
+  return web;
+}
+
+function removeWeb(web) {
+  webs.splice(webs.indexOf(web), 1);
+  web.el.remove();
+}
+
+function catchButterfly() {
+  stuckUntil = performance.now() + WEB_STUCK_SECONDS * 1000;
+  webnetEl.hidden = false;
+  playWebSound();
+}
+
+function hitBoss() {
+  boss.hp--;
+  const b = boss;
+  b.el.classList.remove('hit');
+  void b.el.offsetWidth;
+  b.el.classList.add('hit');
+  if (b.hp <= 0) {
+    boss = null;
+    b.el.classList.add('dying');
+    setTimeout(() => b.el.remove(), 400);
+    webs.slice().forEach(removeWeb);
+    showPoints(BOSS_POINTS_KILL, b.x, b.y);
+    addScore(BOSS_POINTS_KILL);
+  } else {
+    showPoints(BOSS_POINTS_HIT, b.x, b.y);
+    addScore(BOSS_POINTS_HIT);
+  }
+}
+
+let lastBossT = performance.now();
+function stepBoss(now) {
+  const dt = Math.min(0.05, (now - lastBossT) / 1000);
+  lastBossT = now;
+  if (gameIsOver) return;
+  if (stuckUntil && now >= stuckUntil) { stuckUntil = 0; webnetEl.hidden = true; }
+  if (!bossSpawned && spidersSpawned >= BOSS_AT_SPIDERS) spawnBoss();
+  const w = window.innerWidth, h = window.innerHeight, m = Math.min(w, h);
+  if (boss) {
+    if (boss.hop > 0) {
+      const step = Math.min(dt, boss.hop);
+      boss.x = clamp01(boss.x + boss.vx * step);
+      boss.y = clamp01(boss.y + boss.vy * step);
+      boss.hop -= step;
+    } else {
+      boss.wait -= dt;
+      if (boss.wait <= 0) {
+        const dx = (butterfly.x - boss.x) * w, dy = (butterfly.y - boss.y) * h;
+        const dist = Math.hypot(dx, dy) || 1;
+        const len = Math.min(dist, BOSS_HOP_DIST * h);
+        boss.vx = (dx / dist) * len / w / BOSS_HOP_SECONDS;
+        boss.vy = (dy / dist) * len / h / BOSS_HOP_SECONDS;
+        boss.hop = BOSS_HOP_SECONDS;
+        boss.wait = BOSS_WAIT;
+      }
+    }
+    renderSpider(boss);
+    boss.webIn -= dt;
+    if (boss.webIn <= 0) {
+      boss.webIn = BOSS_WEB_EVERY;
+      shootWeb();
+    }
+    // touching the big spider is deadly too (the shield takes one hit and pushes it back)
+    if (Math.abs(boss.x - butterfly.x) <= 0.12 && Math.abs(boss.y - butterfly.y) <= 0.07) {
+      if (shield) {
+        breakShield();
+        placeSpiderAtEdge(boss);
+        boss.wait = BOSS_WAIT;
+        renderSpider(boss);
+      } else {
+        butterflyKilled = true;
+        return;
+      }
+    }
+  }
+  for (const web of webs.slice()) {
+    web.x += web.vx * dt;
+    web.y += web.vy * dt;
+    web.el.style.left = `${web.x}px`;
+    web.el.style.top = `${web.y}px`;
+    if (web.x < -50 || web.y < -50 || web.x > w + 50 || web.y > h + 50) { removeWeb(web); continue; }
+    if (Math.hypot(web.x - butterfly.x * w, web.y - butterfly.y * h) <= WEB_RADIUS * m) {
+      removeWeb(web);
+      if (shield) breakShield();
+      else catchButterfly();
+    }
+  }
+}
+
+function playWebSound() {
+  const ctx = getAudio();
+  if (!ctx || ctx.state !== 'running') return;
+  const t = ctx.currentTime + 0.01;
+  const o = ctx.createOscillator();
+  o.type = 'square';
+  o.frequency.setValueAtTime(220, t);
+  o.frequency.linearRampToValueAtTime(110, t + 0.25);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.1, t);
+  g.gain.linearRampToValueAtTime(0, t + 0.25);
+  o.connect(g).connect(ctx.destination);
+  o.start(t);
+  o.stop(t + 0.26);
 }
 
 const timerEl = document.getElementById('timer');
@@ -287,7 +730,7 @@ function playSquish(ctx, t) {
   o.stop(t + 0.32);
 }
 
-// Happy rising 8-bit arpeggio (C5 E5 G5 C6 E6) for rainbow balls.
+// Happy rising 8-bit arpeggio (C5 E5 G5 C6 E6) when the rainbow shield is picked up.
 function playRainbowSound() {
   const ctx = getAudio();
   if (!ctx || ctx.state !== 'running') return;
@@ -364,13 +807,22 @@ const startedAt = performance.now();
 
 function tick() {
   const now = performance.now();
-  timeLeft = Math.max(0, GAME_SECONDS + bonusSeconds - (now - startedAt) / 1000);
+  timeLeft = Math.max(0, GAME_SECONDS - (now - startedAt) / 1000);
   stepMovement(now);
+  stepPowers(now);
   collectBalls();
   stepSpiders(now);
+  stepBoss(now);
+  stepTornado(now);
   renderTime();
   if (timeLeft === 0 || butterflyKilled) {
     gameIsOver = true;
+    tornado = null;
+    tornadoEl.hidden = true;
+    tornadoBtn.hidden = true;
+    webnetEl.hidden = true;
+    magnetEl.hidden = true;
+    shieldEl.hidden = true;
     butterflyEl.classList.add('drained');
     rainbowEl.classList.remove('show');
     gameOverEl.hidden = false;

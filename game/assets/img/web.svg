@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" role="img" aria-label="Red">
+<g fill="none" stroke="#f2f2f2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<path d="M50 50 L98.0 50.0"/>
+<path d="M50 50 L83.9 83.9"/>
+<path d="M50 50 L50.0 98.0"/>
+<path d="M50 50 L16.1 83.9"/>
+<path d="M50 50 L2.0 50.0"/>
+<path d="M50 50 L16.1 16.1"/>
+<path d="M50 50 L50.0 2.0"/>
+<path d="M50 50 L83.9 16.1"/>
+<polygon points="64.0,50.0 58.7,58.7 50.0,64.0 41.3,58.7 36.0,50.0 41.3,41.3 50.0,36.0 58.7,41.3"/>
+<polygon points="78.0,50.0 67.4,67.4 50.0,78.0 32.6,67.4 22.0,50.0 32.6,32.6 50.0,22.0 67.4,32.6"/>
+<polygon points="92.0,50.0 76.1,76.1 50.0,92.0 23.9,76.1 8.0,50.0 23.9,23.9 50.0,8.0 76.1,23.9"/>
+</g></svg>
