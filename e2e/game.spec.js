@@ -1459,16 +1459,12 @@ test.describe('turquoise dragon', () => {
     await summon(page);
     await skipCoil(page);
     await fast(page);
-    await page.keyboard.down('ArrowRight');             // the butterfly runs away, then comes back
-    await page.keyboard.down('ArrowUp');
-    await page.clock.runFor(3000);
-    await page.keyboard.up('ArrowRight');
-    await page.keyboard.up('ArrowUp');
-    await page.keyboard.down('ArrowLeft');
-    await page.keyboard.down('ArrowDown');
-    await page.clock.runFor(1500);
-    await page.keyboard.up('ArrowLeft');
-    await page.keyboard.up('ArrowDown');
+    // the head starts going sideways to the butterfly and has to turn toward it
+    await page.evaluate(() => {
+      dragonHeadAt(innerWidth * 0.5, innerHeight * 0.1);
+      dragon.t = v3.cross(dragon.w[0], tangentToward(dragon.w[0], butterfly.p));
+    });
+    await page.clock.runFor(2500);
     const r = await page.evaluate(() => {
       const m = Math.min(innerWidth, innerHeight);
       const gaps = [];
@@ -1484,7 +1480,7 @@ test.describe('turquoise dragon', () => {
       for (let i = 1; i < dragon.pts.length; i++) path += Math.hypot(dragon.pts[i].x - dragon.pts[i - 1].x, dragon.pts[i].y - dragon.pts[i - 1].y);
       return path / chord;
     });
-    console.log('BEND', bend, JSON.stringify(await page.evaluate(() => dragon.pts.map(p => [Math.round(p.x), Math.round(p.y), +p.c.toFixed(2)])))); expect(bend).toBeGreaterThan(1.02);
+    expect(bend).toBeGreaterThan(1.02);
   });
 
   test('it turns gradually: it changes position in curves', async ({ page }) => {

@@ -49,11 +49,9 @@ function spawnDragon() {
   dragonSpawned = true;
   const w = window.innerWidth, h = window.innerHeight, m = Math.min(w, h);
   // coils up at a random spot of the screen, away from the player
-  let cx, cy;
-  do {
-    cx = (0.25 + worldRandom() * 0.5) * w;
-    cy = (0.3 + worldRandom() * 0.4) * h;
-  } while (Math.hypot(cx - w / 2, cy - h / 2) < 0.45 * m);
+  const a = worldRandom() * 2 * Math.PI, r = (0.5 + worldRandom() * 0.1) * m;
+  const cx = Math.max(0.12 * w, Math.min(0.88 * w, w / 2 + Math.cos(a) * r));
+  const cy = Math.max(0.12 * h, Math.min(0.88 * h, h / 2 + Math.sin(a) * r));
   const head = document.createElement('img');
   head.src = 'assets/img/dragon-head.svg';
   head.alt = '';
