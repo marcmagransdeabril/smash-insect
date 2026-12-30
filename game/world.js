@@ -4,6 +4,7 @@
 // around it, like looking at a planet from above. Moving the player turns the world under it.
 const WORLD = (window.WORLDS || {})[new URLSearchParams(location.search).get('world')] || WORLDS.forrest;
 const ENEMIES = {};                       // enemies/*.js register themselves here
+const CHARACTERS = {};                    // characters/*.js register themselves here: the player is one of them
 const DEG = Math.PI / 180;
 
 function makeRandom(seed) {               // mulberry32
@@ -169,8 +170,12 @@ const GRID_STEP = 15;                      // degrees between lines
 const gridCanvas = document.getElementById('grid');
 const gridCtx = gridCanvas.getContext('2d');
 
+let gridKey = '';
 function drawGrid() {
   const w = window.innerWidth, h = window.innerHeight;
+  const key = [w, h, ...butterfly.p, ...butterfly.right].join();   // nothing to redraw if nothing moved
+  if (key === gridKey) return;
+  gridKey = key;
   if (gridCanvas.width !== w || gridCanvas.height !== h) { gridCanvas.width = w; gridCanvas.height = h; }
   gridCtx.clearRect(0, 0, w, h);
   gridCtx.lineWidth = Math.max(1, h / 400);

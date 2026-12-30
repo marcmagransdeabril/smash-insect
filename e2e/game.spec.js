@@ -322,12 +322,13 @@ test('touching a spider kills the butterfly: GAME OVER', async ({ page }) => {
 test('more spiders appear over time and hop slower than the butterfly', async ({ page }) => {
   await page.clock.install();
   await page.goto('./game/');
+  await page.evaluate(() => { setInterval(() => spiders.forEach(s => { s.wait = 1e6; s.hop = 0; }), 20); });  // they only have to appear
   await page.clock.runFor(100);
   const count = () => page.evaluate(() => spiders.length);
   const c0 = await count();
   await page.clock.runFor(20000);
   expect(await count()).toBeGreaterThan(c0);
-  expect(await page.evaluate(() => (SPIDER.hopDist / SPIDER.hopSeconds) < BUTTERFLY_SPEED)).toBe(true);
+  expect(await page.evaluate(() => (SPIDER.hopDist / SPIDER.hopSeconds) < CHARACTERS.butterfly.speed)).toBe(true);
 });
 
 test.describe('drained butterfly', () => {
@@ -1450,7 +1451,7 @@ test.describe('turquoise dragon', () => {
     const d0 = await d();
     await page.clock.runFor(2000);
     expect(await d()).toBeLessThan(d0);
-    expect(await page.evaluate(() => DRAGON.speed < BUTTERFLY_SPEED)).toBe(true);
+    expect(await page.evaluate(() => DRAGON.speed < CHARACTERS.butterfly.speed)).toBe(true);
   });
 
   test('it moves like a snake: the body follows the head along its path', async ({ page }) => {
@@ -1483,7 +1484,7 @@ test.describe('turquoise dragon', () => {
       for (let i = 1; i < dragon.pts.length; i++) path += Math.hypot(dragon.pts[i].x - dragon.pts[i - 1].x, dragon.pts[i].y - dragon.pts[i - 1].y);
       return path / chord;
     });
-    expect(bend).toBeGreaterThan(1.02);
+    console.log('BEND', bend, JSON.stringify(await page.evaluate(() => dragon.pts.map(p => [Math.round(p.x), Math.round(p.y), +p.c.toFixed(2)])))); expect(bend).toBeGreaterThan(1.02);
   });
 
   test('it turns gradually: it changes position in curves', async ({ page }) => {
@@ -1651,7 +1652,7 @@ test.describe('caterpillar and butterfly', () => {
     window.spawnSpider = () => {}; window.spawnBoss = () => {}; spiders.length = 0;
     balls.forEach(b => { b.x = 0.02; b.y = 0.02; });
   });
-  const evolveNow = (page) => page.evaluate(() => setScore(EVOLVE_AT_SCORE));
+  const evolveNow = (page) => page.evaluate(() => setScore(CHARACTERS.caterpillar.evolve.at));
 
   test('the game starts with a caterpillar, drawn as a green SVG', async ({ page }) => {
     await page.goto('./game/');
@@ -1675,7 +1676,7 @@ test.describe('caterpillar and butterfly', () => {
     await expect(img).toHaveAttribute('src', 'assets/img/butterfly.svg');
     await expect(img).toHaveAttribute('alt', 'Mariposa');
     await expect.poll(() => img.evaluate(e => e.complete && e.naturalWidth > 0)).toBe(true);
-    expect(await page.evaluate(() => EVOLVE_AT_SCORE)).toBe(150);
+    expect(await page.evaluate(() => CHARACTERS.caterpillar.evolve.at)).toBe(150);
   });
 
   test('it evolves by collecting balls too, and by killing spiders with the tornado', async ({ page }) => {
@@ -1727,7 +1728,7 @@ test.describe('caterpillar and butterfly', () => {
     await evolveNow(page);
     const fast = await run();
     expect(fast).toBeGreaterThan(slow * 1.25);
-    expect(await page.evaluate(() => CATERPILLAR_SPEED < BUTTERFLY_SPEED)).toBe(true);
+    expect(await page.evaluate(() => CHARACTERS.caterpillar.speed < CHARACTERS.butterfly.speed)).toBe(true);
     expect(slow).toBeCloseTo(0.6 * 0.3 / 2, 1);   // radians: 0.6 heights/s over a world of radius 2
   });
 
@@ -1760,7 +1761,7 @@ test.describe('caterpillar and butterfly', () => {
     await page.clock.runFor(400);               // 1.4 s
     await page.keyboard.press('Space');
     await expect(page.locator('#tornado')).toBeVisible();
-    expect(await page.evaluate(() => TORNADO_COOLDOWN * BUTTERFLY_COOLDOWN_FACTOR)).toBe(1.25);
+    expect(await page.evaluate(() => TORNADO_COOLDOWN * CHARACTERS.butterfly.tornado.cooldownFactor)).toBe(1.25);
   });
 
   test('the tornado button is ready sooner as a butterfly', async ({ page }) => {
@@ -1833,13 +1834,13 @@ test.describe('caterpillar in sections', () => {
   });
   const headPx = (page) => page.evaluate(() => ({ x: butterfly.x * innerWidth, y: butterfly.y * innerHeight }));
   const ringsPx = (page) => page.evaluate(() => rings.map(r => ({ x: project(r.p).x, y: project(r.p).y })));
-  const gapPx = (page) => page.evaluate(() => RING_GAP * innerHeight);
+  const gapPx = (page) => page.evaluate(() => CHARACTERS.caterpillar.body.gap * innerHeight);
 
   test('the caterpillar has 5 segments: a head plus 4 body rings, each a green SVG', async ({ page }) => {
     await page.goto('./game/');
     await page.evaluate(() => setScore(120));            // 4 rings: the longest caterpillar
     await expect(page.locator('#caterpillar-body img')).toHaveCount(4);
-    expect(await page.evaluate(() => CATERPILLAR_RINGS)).toBe(4);
+    expect(await page.evaluate(() => CHARACTERS.caterpillar.body.rings)).toBe(4);
     for (const img of await page.locator('#caterpillar-body img').all()) {
       await expect(img).toHaveAttribute('src', 'assets/img/caterpillar-segment.svg');
       expect(await img.evaluate(e => e.complete && e.naturalWidth > 0)).toBe(true);
@@ -1876,7 +1877,7 @@ test.describe('caterpillar in sections', () => {
   test('the rings overlap a little: the body is one joined chain', async ({ page }) => {
     await page.goto('./game/');
     await page.evaluate(() => setScore(120));            // 4 rings: the longest caterpillar
-    const j = await page.evaluate(() => RING_SIZES.map((sz, i) => sz > RING_GAP).every(Boolean));
+    const j = await page.evaluate(() => CHARACTERS.caterpillar.body.sizes.map((sz, i) => sz > CHARACTERS.caterpillar.body.gap).every(Boolean));
     expect(j).toBe(true);
   });
 
@@ -1962,7 +1963,7 @@ test.describe('caterpillar in sections', () => {
       for (const r of rings) { worst = Math.max(worst, Math.hypot(px - project(r.p).x, py - project(r.p).y)); px = project(r.p).x; py = project(r.p).y; }
       return worst / innerHeight;
     });
-    const gap = await page.evaluate(() => RING_GAP);
+    const gap = await page.evaluate(() => CHARACTERS.caterpillar.body.gap);
     for (const [x, y] of [[1, 0], [0, 1], [-1, 0], [0.7, -0.7], [-0.7, -0.7]]) {
       await page.evaluate(([dx, dy]) => moveButterfly(dx, dy, 0.4), [x, y]);   // the head jumps a long way
       await page.clock.runFor(50);                      // a frame or two later
@@ -1977,7 +1978,7 @@ test.describe('caterpillar in sections', () => {
     await page.evaluate(() => setScore(120));            // 4 rings: the longest caterpillar
     await quiet(page);
     await page.evaluate(() => { });
-    const gap = await page.evaluate(() => RING_GAP);
+    const gap = await page.evaluate(() => CHARACTERS.caterpillar.body.gap);
     for (const key of ['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp']) {
       await page.keyboard.down(key);
       for (let i = 0; i < 6; i++) {
@@ -2095,7 +2096,7 @@ test.describe('caterpillar grows', () => {
     expect(await count(page)).toBe(0);
     await expect(page.locator('#caterpillar-body img')).toHaveCount(0);
     await expect(page.locator('#butterfly')).toBeVisible();
-    expect(await page.evaluate(() => RING_EVERY_SCORE)).toBe(30);
+    expect(await page.evaluate(() => CHARACTERS.caterpillar.body.everyScore)).toBe(30);
   });
 
   test('it gains one ring every 30 points', async ({ page }) => {
@@ -2128,7 +2129,7 @@ test.describe('caterpillar grows', () => {
     await page.goto('./game/');
     await page.evaluate(() => setScore(149));
     expect(await count(page)).toBe(4);
-    expect(await page.evaluate(() => CATERPILLAR_RINGS)).toBe(4);
+    expect(await page.evaluate(() => CHARACTERS.caterpillar.body.rings)).toBe(4);
   });
 
   test('a new ring pops in attached behind the last one', async ({ page }) => {
@@ -2139,10 +2140,10 @@ test.describe('caterpillar grows', () => {
     expect(await img.evaluate(e => getComputedStyle(e).animationName)).toBe('ring-grow');
     await expect(img).not.toHaveClass(/grow/, { timeout: 3000 });
     const d = await page.evaluate(() => Math.hypot(innerWidth / 2 - project(rings[0].p).x, innerHeight / 2 - project(rings[0].p).y) / innerHeight);
-    expect(d).toBeLessThanOrEqual(await page.evaluate(() => RING_GAP) + 0.001);
+    expect(d).toBeLessThanOrEqual(await page.evaluate(() => CHARACTERS.caterpillar.body.gap) + 0.001);
     await page.evaluate(() => setScore(60));
     const d2 = await page.evaluate(() => Math.hypot(project(rings[0].p).x - project(rings[1].p).x, project(rings[0].p).y - project(rings[1].p).y) / innerHeight);
-    expect(d2).toBeLessThanOrEqual(await page.evaluate(() => RING_GAP) + 0.001);
+    expect(d2).toBeLessThanOrEqual(await page.evaluate(() => CHARACTERS.caterpillar.body.gap) + 0.001);
     expect(d2).toBeGreaterThan(0.01);
   });
 
@@ -2178,7 +2179,7 @@ test.describe('caterpillar grows', () => {
     await page.clock.install();
     await page.goto('./game/');
     await page.evaluate(() => { window.spawnBoss = () => {}; spiders[0].wait = 1e6; });
-    const gap = await page.evaluate(() => RING_GAP);
+    const gap = await page.evaluate(() => CHARACTERS.caterpillar.body.gap);
     await page.evaluate((g) => { spiders[0].x = butterfly.x; spiders[0].y = butterfly.y + 2 * g; }, gap);
     await page.clock.runFor(100);
     await expect(page.locator('#gameover')).toBeHidden();

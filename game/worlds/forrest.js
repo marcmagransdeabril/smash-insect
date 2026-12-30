@@ -7,6 +7,7 @@ WORLDS.forrest = {
   seed: 20240607,         // seed of the random generator: the same seed builds the same world
   balls: 300,             // white balls scattered over the whole world
   start: { lat: 20, lon: 0 }, // where the player starts, in degrees
+  character: 'caterpillar',   // the character the player starts as (a file in characters/)
   // The enemies of this world. `type` is the file in enemies/ that defines its looks and behaviour;
   // the other values replace that enemy's default settings.
   enemies: [

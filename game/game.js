@@ -18,22 +18,14 @@ function renderButterfly() {
 }
 
 // Movement: arrow keys (continuous) and finger/mouse drag (the player goes toward the pointer).
-// The player starts as a caterpillar (slow). At EVOLVE_AT_SCORE points it becomes a butterfly: faster
-// arrow-key speed and a tornado that recharges twice as fast (two shots in the same time).
-const CATERPILLAR_SPEED = 0.6; // screen heights per second
-const BUTTERFLY_SPEED = 0.8;
-const EVOLVE_AT_SCORE = 150;
-const BUTTERFLY_COOLDOWN_FACTOR = 0.5;
-let stage = 'caterpillar';
-const CATERPILLAR_RINGS = 4;       // at most 4 body rings behind the head: head + 4 rings = 5 segments
-const RING_EVERY_SCORE = 30;       // it starts as a head only and gains a ring every 30 points
-const RING_GAP = 0.062;            // distance between rings, as a fraction of the screen height
-const RING_SIZES = [0.08, 0.076, 0.072, 0.068]; // ring diameters, as a fraction of the screen height
-const CATERPILLAR_TURN = 9;        // radians per second the head can turn
-let catHeading = -Math.PI / 2;     // the way the caterpillar faces on the screen (starts looking up)
+// The player is one of the characters of characters/*.js (speed, tornado, body...). It starts as the
+// world's character (the caterpillar) and evolves when its score is reached.
+let stage = WORLD.character || 'caterpillar'; // which character the player is now (characters/*.js)
+const character = () => CHARACTERS[stage];
+let catHeading = -Math.PI / 2;     // the way a character with a body faces on the screen (starts looking up)
 const bodyEl = document.getElementById('caterpillar-body');
 const rings = [];
-new Image().src = 'assets/img/butterfly.svg'; // preload, so the change is instant
+for (const c of Object.values(CHARACTERS)) new Image().src = c.image; // preload, so the change is instant
 const heldKeys = new Set();
 const ARROWS = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'];
 let gameIsOver = false;
@@ -95,7 +87,7 @@ function stepMovement(now) {
   dx /= len; dy /= len;
   setFacing(dx, dy);
   steering = { x: dx, y: dy };
-  const speed = (stage === 'butterfly' ? BUTTERFLY_SPEED : CATERPILLAR_SPEED) * (speedActive() ? SPEED_BOOST : 1) * k;
+  const speed = character().speed * (speedActive() ? SPEED_BOOST : 1) * k;
   moveButterfly(dx, dy, speed * dt / WORLD.size); // screen heights -> radians
 }
 
@@ -167,10 +159,10 @@ function launchTornado() {
   if (gameIsOver || tornado || now < tornadoReadyAt) return;
   const w = window.innerWidth, h = window.innerHeight, m = Math.min(w, h);
   // the caterpillar shoots the way it faces; the butterfly shoots straight up
-  const dir = stage === 'caterpillar' ? { x: Math.cos(catHeading), y: Math.sin(catHeading) } : { x: 0, y: -1 };
+  const dir = character().tornado.aim === 'heading' ? { x: Math.cos(catHeading), y: Math.sin(catHeading) } : { x: 0, y: -1 };
   const start = advance(butterfly.p, screenTangent(dir.x, dir.y), m * 0.1 / sphereRadiusPx());
   tornado = { p0: start.p, t0: start.t, dx: dir.x, dy: dir.y, t: 0, x: 0, y: 0 };
-  tornadoReadyAt = now + TORNADO_COOLDOWN * (stage === 'butterfly' ? BUTTERFLY_COOLDOWN_FACTOR : 1) * 1000;
+  tornadoReadyAt = now + TORNADO_COOLDOWN * character().tornado.cooldownFactor * 1000;
   tornadoBtn.disabled = true;
   // the funnel leans along the way it travels (drawn upright = travelling up)
   tornadoEl.style.setProperty('--tilt', `${Math.atan2(dir.y, dir.x) * 180 / Math.PI + 90}deg`);
@@ -394,10 +386,9 @@ function renderScore() {
 function setScore(n) {
   score = Math.max(0, Math.min(99999, n));
   renderScore();
-  if (stage === 'caterpillar') {
-    if (score >= EVOLVE_AT_SCORE) evolve();
-    else growCaterpillar();
-  }
+  const c = character();
+  if (c.evolve && score >= c.evolve.at) evolve();
+  else if (c.body) growCaterpillar();
 }
 
 
@@ -408,29 +399,30 @@ function setScore(n) {
 function addRing() {
   const h = window.innerHeight;
   const el = document.createElement('img');
-  el.src = 'assets/img/caterpillar-segment.svg';
+  el.src = character().body.image;
   el.alt = '';
   el.className = 'grow';
   setTimeout(() => el.classList.remove('grow'), 500);
   bodyEl.appendChild(el);
   const prev = rings.length ? rings[rings.length - 1].p : butterfly.p;
   const behind = screenTangent(-Math.cos(catHeading), -Math.sin(catHeading));
-  rings.push({ p: advance(prev, behind, RING_GAP * h / sphereRadiusPx()).p, el });
+  rings.push({ p: advance(prev, behind, character().body.gap * h / sphereRadiusPx()).p, el });
   playGrowSound();
 }
 
 function growCaterpillar() {
-  const wanted = Math.min(CATERPILLAR_RINGS, Math.floor(score / RING_EVERY_SCORE));
+  const wanted = Math.min(character().body.rings, Math.floor(score / character().body.everyScore));
   while (rings.length < wanted) addRing();
 }
 
 // true if a circle (centre and radius in pixels) touches any body ring of the caterpillar
 function touchesBody(x, y, radius) {
-  if (stage !== 'caterpillar') return false;
+  const body = character().body;
+  if (!body) return false;
   const h = window.innerHeight;
   return rings.some((r, i) => {
     const q = project(r.p);
-    return q.c > 0 && Math.hypot(q.x - x, q.y - y) <= RING_SIZES[i] * h * 0.45 + radius;
+    return q.c > 0 && Math.hypot(q.x - x, q.y - y) <= body.sizes[i] * h * 0.45 + radius;
   });
 }
 
@@ -438,24 +430,25 @@ let lastRingT = performance.now();
 function stepCaterpillar(now) {
   const dt = Math.min(0.05, (now - lastRingT) / 1000);
   lastRingT = now;
-  if (stage !== 'caterpillar' || gameIsOver) return;
+  const body = character().body;
+  if (!body || gameIsOver) return;
   const h = window.innerHeight, R = sphereRadiusPx();
   // the head turns toward where it is going, like the dragon's, and the tornado is shot that way
   if (steering) {
     let diff = Math.atan2(steering.y, steering.x) - catHeading;
     diff = Math.atan2(Math.sin(diff), Math.cos(diff));
-    const maxTurn = CATERPILLAR_TURN * dt;
+    const maxTurn = body.turn * dt;
     catHeading += Math.max(-maxTurn, Math.min(maxTurn, diff));
   }
   butterflyEl.style.setProperty('--rot', `${catHeading * 180 / Math.PI + 90}deg`); // the face points forward
   let prev = butterfly.p, px = project(prev);
   rings.forEach((r, i) => {
-    const d = arcBetween(prev, r.p) * R, want = RING_GAP * h;
+    const d = arcBetween(prev, r.p) * R, want = body.gap * h;
     if (d > want) r.p = stepToward(r.p, prev, (d - want) / R); // the ring is pulled along: it never comes unhooked
     const q = project(r.p);
     // each ring is turned along the chain, so the body bends at every joint
     const ang = Math.atan2(px.y - q.y, px.x - q.x);
-    const size = RING_SIZES[i] * h;
+    const size = body.sizes[i] * h;
     r.el.style.width = r.el.style.height = `${size}px`;
     r.el.style.left = `${q.x}px`;
     r.el.style.top = `${q.y}px`;
@@ -464,13 +457,13 @@ function stepCaterpillar(now) {
   });
 }
 
-// The caterpillar turns into a butterfly.
+// The character turns into the next one (characters/*.js: `evolve.to`).
 function evolve() {
-  stage = 'butterfly';
-  butterflyEl.src = 'assets/img/butterfly.svg';
-  butterflyEl.alt = 'Mariposa';
+  stage = character().evolve.to;
+  butterflyEl.src = character().image;
+  butterflyEl.alt = character().alt;
   butterflyEl.style.removeProperty('--rot');
-  bodyEl.hidden = true;
+  bodyEl.hidden = !character().body;
   butterflyEl.classList.remove('evolve');
   void butterflyEl.offsetWidth;
   butterflyEl.classList.add('evolve');
@@ -484,6 +477,9 @@ function addScore(n) {
   setScore(score + n);
 }
 
+butterflyEl.src = character().image;
+butterflyEl.alt = character().alt;
+bodyEl.hidden = !character().body;
 renderScore();
 renderButterfly();
 
@@ -704,8 +700,8 @@ function tick() {
     magnetEl.hidden = true;
     shieldEl.hidden = true;
     butterflyEl.classList.remove('evolve');
-    // a caterpillar is squashed flat, a butterfly is drained
-    butterflyEl.classList.add(stage === 'caterpillar' ? 'squashed' : 'drained');
+    // each character dies in its own way (its `dies` class)
+    butterflyEl.classList.add(character().dies);
     bodyEl.classList.add('squashed');
     rainbowEl.classList.remove('show');
     gameOverEl.hidden = false;
