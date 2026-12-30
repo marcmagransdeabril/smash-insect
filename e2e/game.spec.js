@@ -1311,7 +1311,7 @@ test.describe('turquoise dragon', () => {
   const fast = (page) => page.evaluate(() => { dragon.fireIn = 1e6; });
   // coil in the top-left corner and butterfly in the bottom-right: a long way to chase
   const faraway = (page) => page.evaluate(() => {
-    dragonHeadAt(innerWidth * 0.12, innerHeight * 0.12);
+    moveButterfly(1, 0, 2.0);           // the player goes a long way off: the dragon has a long way to chase
     dragon.fireIn = 1e6;
   });
 
@@ -1422,12 +1422,11 @@ test.describe('turquoise dragon', () => {
     await setup(page);
     await summon(page);
     await faraway(page);
-    const turnSum = () => page.evaluate(() => {
+    const turnSum = () => page.evaluate(() => {     // total bending of the body, measured on the world
       let t = 0;
-      for (let i = 2; i < dragon.pts.length; i++) {
-        const a = Math.atan2(dragon.pts[i - 1].y - dragon.pts[i - 2].y, dragon.pts[i - 1].x - dragon.pts[i - 2].x);
-        const b = Math.atan2(dragon.pts[i].y - dragon.pts[i - 1].y, dragon.pts[i].x - dragon.pts[i - 1].x);
-        t += Math.abs(Math.atan2(Math.sin(b - a), Math.cos(b - a)));
+      for (let i = 2; i < dragon.w.length; i++) {
+        const a = v3.sub(dragon.w[i - 1], dragon.w[i - 2]), b = v3.sub(dragon.w[i], dragon.w[i - 1]);
+        t += Math.acos(Math.max(-1, Math.min(1, v3.dot(a, b) / (v3.len(a) * v3.len(b)))));
       }
       return t;
     });
@@ -1454,10 +1453,7 @@ test.describe('turquoise dragon', () => {
     await setup(page);
     await summon(page);
     await faraway(page);
-    const extent = () => page.evaluate(() => {
-      const t = dragon.pts[0], e = dragon.pts[dragon.pts.length - 1];
-      return Math.hypot(t.x - e.x, t.y - e.y) / Math.min(innerWidth, innerHeight);
-    });
+    const extent = () => page.evaluate(() => arcBetween(dragon.w[0], dragon.w[dragon.w.length - 1]) * sphereRadiusPx() / Math.min(innerWidth, innerHeight));
     const coiledExtent = await extent();
     await page.clock.runFor(2600);
     expect(await page.evaluate(() => dragon.state)).toBe('unrolling');
