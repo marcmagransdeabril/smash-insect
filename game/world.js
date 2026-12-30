@@ -180,26 +180,35 @@ function drawGrid() {
   if (gridCanvas.width !== w || gridCanvas.height !== h) { gridCanvas.width = w; gridCanvas.height = h; }
   gridCtx.clearRect(0, 0, w, h);
   gridCtx.lineWidth = Math.max(1, h / 400);
-  const line = (points, strong) => {
+  const R = sphereRadiusPx(), cx = w / 2, cy = h / 2, [px, py, pz] = butterfly.p, [rx, ry, rz] = butterfly.right, [ux, uy, uz] = butterfly.up;
+  for (const { points, strong } of gridLines()) {
     gridCtx.strokeStyle = strong ? 'rgba(57,255,20,0.55)' : 'rgba(57,255,20,0.22)';
     gridCtx.beginPath();
     let open = false;
     for (const p of points) {
-      const q = project(p);
-      if (q.c <= 0) { open = false; continue; }
-      if (open) gridCtx.lineTo(q.x, q.y); else gridCtx.moveTo(q.x, q.y);
+      if (p[0] * px + p[1] * py + p[2] * pz <= 0) { open = false; continue; } // far side of the world
+      const x = cx + (p[0] * rx + p[1] * ry + p[2] * rz) * R, y = cy - (p[0] * ux + p[1] * uy + p[2] * uz) * R;
+      if (open) gridCtx.lineTo(x, y); else gridCtx.moveTo(x, y);
       open = true;
     }
     gridCtx.stroke();
-  };
+  }
+}
+
+// the grid's points never change: computed once
+let gridCache = null;
+function gridLines() {
+  if (gridCache) return gridCache;
+  gridCache = [];
   for (let lon = -180; lon < 180; lon += GRID_STEP) {
-    const pts = [];
-    for (let lat = -90; lat <= 90; lat += 3) pts.push(fromLatLon(lat, lon));
-    line(pts, lon === 0);
+    const points = [];
+    for (let lat = -90; lat <= 90; lat += 3) points.push(fromLatLon(lat, lon));
+    gridCache.push({ points, strong: lon === 0 });
   }
   for (let lat = -90 + GRID_STEP; lat < 90; lat += GRID_STEP) {
-    const pts = [];
-    for (let lon = -180; lon <= 180; lon += 3) pts.push(fromLatLon(lat, lon));
-    line(pts, lat === 0);
+    const points = [];
+    for (let lon = -180; lon <= 180; lon += 3) points.push(fromLatLon(lat, lon));
+    gridCache.push({ points, strong: lat === 0 });
   }
+  return gridCache;
 }
