@@ -154,11 +154,12 @@ function edgePoint(marginPx = 0.06 * window.innerHeight) {
 function placeEl(o, el = o.el) {
   const q = project(o.p), w = window.innerWidth, h = window.innerHeight;
   const seen = q.c > 0 && q.x > -80 && q.x < w + 80 && q.y > -80 && q.y < h + 80;
+  // o.off: true while the element is hidden, false while it is shown, undefined before the first call
   if (seen) {
-    if (o.off) { el.style.display = ''; o.off = false; }
+    if (o.off !== false) { el.style.display = ''; o.off = false; }
     el.style.left = `${q.x}px`;
     el.style.top = `${q.y}px`;
-  } else if (!o.off) {
+  } else if (o.off !== true) {
     el.style.display = 'none';
     o.off = true;
   }

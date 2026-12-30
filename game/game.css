@@ -448,9 +448,14 @@ html, body {
 }
 #dragon img.head {
   position: absolute;
-  width: 17vmin;
-  height: 13.6vmin;
+  width: calc(17vmin * var(--scale, 1));
+  height: calc(13.6vmin * var(--scale, 1));
   z-index: 1;
+}
+#dragon img.tail {
+  position: absolute;
+  width: calc(8vmin * var(--scale, 1));
+  height: calc(4vmin * var(--scale, 1));
 }
 #dragon img.head.hit { filter: brightness(2.5) saturate(0.4); }
 #dragon .dying { animation: dragon-die 0.5s ease-in forwards; }

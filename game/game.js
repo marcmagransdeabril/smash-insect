@@ -256,7 +256,7 @@ const magnetActive = () => performance.now() < magnetUntil;
 
 // A power ball appears near the player (0.4 to 1.2 screen heights away), or at the screen position x, y.
 function spawnPowerBall(type = POWER_TYPES[Math.floor(worldRandom() * POWER_TYPES.length)], x, y) {
-  const b = placeable({ p: null, type, el: document.createElement('i'), off: true });
+  const b = placeable({ p: null, type, el: document.createElement('i') });
   if (x === undefined) {
     do { b.p = randomPointNear(0.4, 1.2); } while (underButterfly(b));
   } else {
@@ -297,7 +297,7 @@ function emitBolt() {
   const el = document.createElement('i');
   const rot = Math.atan2(facing.x, -facing.y) * 180 / Math.PI + (worldRandom() * 20 - 10);
   el.style.setProperty('--rot', `${rot}deg`);
-  const bolt = { p: unproject(w / 2 - facing.x * m * 0.1, h / 2 - facing.y * m * 0.1), el, off: true };
+  const bolt = { p: unproject(w / 2 - facing.x * m * 0.1, h / 2 - facing.y * m * 0.1), el };
   boltsEl.appendChild(el);
   placeEl(bolt);
   bolts.push(bolt);

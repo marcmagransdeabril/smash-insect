@@ -8,7 +8,8 @@ const DRAGON = {
   segments: 18,       // body links between head and tail
   speed: 0.28,        // smaller screen sides per second (the player does 0.6-0.8)
   turn: 1.8,          // radians per second
-  segDist: 0.045,     // distance between body segments, in smaller screen sides
+  scale: 3,           // how big it is: its picture, its body links and where it hurts (1 = the first size)
+  segDist: 0.135,     // distance between body segments, in smaller screen sides
   fireEvery: 2.2,     // seconds between fireballs
   firstFire: 1.5,
   graceMs: 1500,      // after the shield absorbs a touch, the head can't hurt for a moment
@@ -26,7 +27,7 @@ let dragon = null;
 let dragonSpawned = false;
 let dragonGraceUntil = 0;
 
-const segSize = (i) => 6.4 - i * 0.2; // vmin; the body narrows toward the tail
+const segSize = (i) => (6.4 - i * 0.2) * DRAGON.scale; // vmin; the body narrows toward the tail
 
 // Coiled pose, built from the same articulated links as the moving dragon: the head sits in the
 // middle and the body winds around it in a ring that spirals outward, ending in the tail.
@@ -34,7 +35,7 @@ const segSize = (i) => 6.4 - i * 0.2; // vmin; the body narrows toward the tail
 function coilPoints(cx, cy, m) {
   const pts = [{ x: cx, y: cy }];                 // the head, in the middle of the coil
   const link = 0.9 * DRAGON.segDist * m;          // links a little closer than when stretched out
-  const k = 0.06 * m / (2 * Math.PI);             // the spiral opens by one body width per turn
+  const k = 0.06 * m * DRAGON.scale / (2 * Math.PI);             // the spiral opens by one body width per turn
   let theta = -1.2, r = link;
   const theta0 = theta;
   for (let i = 1; i <= DRAGON.segments; i++) {
@@ -60,6 +61,7 @@ function spawnDragon() {
   tail.src = 'assets/img/dragon-tail.svg';
   tail.alt = '';
   tail.className = 'tail';
+  dragonEl.style.setProperty('--scale', DRAGON.scale);
   dragonEl.appendChild(tail);
   const coil = coilPoints(cx, cy, m).map(q => unproject(q.x, q.y));
   dragon = {
@@ -118,7 +120,7 @@ function shootFire() {
   const m = Math.min(window.innerWidth, window.innerHeight);
   const el = document.createElement('i');
   fireEl.appendChild(el);
-  const f = { p: dragon.w[0], t: tangentToward(dragon.w[0], butterfly.p), omega: DRAGON.fireSpeed * m / sphereRadiusPx(), el, x: 0, y: 0, off: false };
+  const f = { p: dragon.w[0], t: tangentToward(dragon.w[0], butterfly.p), omega: DRAGON.fireSpeed * m / sphereRadiusPx(), el, x: 0, y: 0 };
   const q = placeEl(f);
   f.x = q.x;
   f.y = q.y;
@@ -215,8 +217,8 @@ function stepDragon(now) {
     // the head is deadly (the shield absorbs one touch)
     const hd = dragon.pts[0];
     if (now >= dragonGraceUntil && hd.c > 0
-        && ((Math.abs(hd.x - bx) <= 0.07 * w + 0.04 * m && Math.abs(hd.y - by) <= 0.035 * h + 0.04 * m)
-            || touchesBody(hd.x, hd.y, 0.06 * m))) {
+        && ((Math.abs(hd.x - bx) <= 0.07 * w + 0.04 * m * DRAGON.scale && Math.abs(hd.y - by) <= 0.035 * h + 0.04 * m * DRAGON.scale)
+            || touchesBody(hd.x, hd.y, 0.06 * m * DRAGON.scale))) {
       if (shield) {
         breakShield();
         dragonGraceUntil = now + DRAGON.graceMs;
@@ -271,7 +273,7 @@ ENEMIES['dragon'] = {
     for (const f of fires.slice()) if (Math.hypot(f.x - t.x, f.y - t.y) <= r) removeFire(f);
     if (dragon && !t.hitDragon) { // one hit per tornado, on the head or any part of the body
       const m = Math.min(window.innerWidth, window.innerHeight);
-      const near = dragon.pts.some((p, i) => p.c > 0 && Math.hypot(p.x - t.x, p.y - t.y) <= r + (i === 0 ? 0.07 : segSize(i) / 200) * m);
+      const near = dragon.pts.some((p, i) => p.c > 0 && Math.hypot(p.x - t.x, p.y - t.y) <= r + (i === 0 ? 0.07 * DRAGON.scale : segSize(i) / 200) * m);
       if (near) {
         t.hitDragon = true;
         hitDragon();

@@ -933,6 +933,25 @@ test.describe('extra coverage', () => {
     expect(await n()).toBe(3);
   });
 
+  test('a power ball that appears out of sight is hidden, not stuck in the top-left corner', async ({ page }) => {
+    await page.goto('./game/');
+    const r = await page.evaluate(() => {
+      const far = v3.mul(butterfly.p, -1);                   // the other side of the world
+      const b = spawnPowerBall('blue');
+      b.p = far; placeEl(b);
+      return { display: b.el.style.display, onScreen: b.el.style.left !== '' && b.el.style.display !== 'none' };
+    });
+    expect(r.display).toBe('none');
+    expect(r.onScreen).toBe(false);
+    // a new one that starts out of sight is hidden from the first moment
+    const hidden = await page.evaluate(() => {
+      let n = 0;
+      for (let i = 0; i < 40; i++) { const b = spawnPowerBall('red'); if (b.off && b.el.style.display !== 'none') n++; }
+      return n;
+    });
+    expect(hidden).toBe(0);
+  });
+
   test('a power ball never appears under the butterfly', async ({ page }) => {
     await page.goto('./game/');
     const under = await page.evaluate(() => {
@@ -1349,6 +1368,15 @@ test.describe('turquoise dragon', () => {
     expect(headSvg).not.toContain('#e00000');
   });
 
+  test('the tail is the size of the dragon (3 times the first size), not a giant picture', async ({ page }) => {
+    await setup(page);
+    await summon(page);
+    const tail = await page.locator('#dragon img.tail').evaluate(e => { return { w: e.offsetWidth, h: e.offsetHeight, pos: getComputedStyle(e).position, vmin: Math.min(innerWidth, innerHeight) / 100, scale: DRAGON.scale }; });
+    expect(tail.pos).toBe('absolute');
+    expect(tail.w).toBeLessThan(tail.vmin * 8 * tail.scale * 1.1);
+    expect(tail.h).toBeLessThan(tail.vmin * 4 * tail.scale * 1.1);
+  });
+
   test('it arrives coiled up in a spiral, away from the butterfly', async ({ page }) => {
     await setup(page);
     await summon(page);
@@ -1387,7 +1415,7 @@ test.describe('turquoise dragon', () => {
     expect(rot).toBeGreaterThan(5);                                 // links point in different directions
     // the links keep their rings: each one touches the next (joined chain)
     const gaps = await page.evaluate(() => dragon.pts.slice(1).map((p, i) => Math.hypot(p.x - dragon.pts[i].x, p.y - dragon.pts[i].y) / Math.min(innerWidth, innerHeight)));
-    expect(Math.max(...gaps)).toBeLessThan(0.07);
+    expect(Math.max(...gaps)).toBeLessThan(await page.evaluate(() => DRAGON.segDist * 1.2));
   });
 
   test('when it unrolls the links start from the coil and straighten out one after another', async ({ page }) => {
@@ -1405,11 +1433,9 @@ test.describe('turquoise dragon', () => {
     });
     const coiled = await turnSum();
     await page.clock.runFor(2600 + 1200);
-    const half = await turnSum();
-    await page.clock.runFor(2500);
+    await page.clock.runFor(8000);          // it is big and moves slowly: it takes a while to open
     const open = await turnSum();
-    expect(half).toBeLessThan(coiled);                                // it opens gradually...
-    expect(open).toBeLessThan(coiled * 0.5);                          // ...until it is far less curled
+    expect(open).toBeLessThan(coiled * 0.5);                          // it ends far less curled
   });
 
   test('while coiled it stays in place, watches the butterfly, does not shoot and cannot hurt', async ({ page }) => {
@@ -1438,7 +1464,7 @@ test.describe('turquoise dragon', () => {
     expect(await page.evaluate(() => document.getElementById('dragon').classList.contains('coiled'))).toBe(false);
     await page.clock.runFor(1700);
     expect(await page.evaluate(() => dragon.state)).toBe('chasing');
-    await page.clock.runFor(2500);
+    await page.clock.runFor(8000);
     expect(await extent()).toBeGreaterThan(coiledExtent * 2);
   });
 

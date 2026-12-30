@@ -21,7 +21,7 @@ function spawnSpider(delay = 0) {
   el.src = 'assets/img/spider.svg';
   el.alt = '';
   spidersEl.appendChild(el);
-  const sp = placeable({ p: null, wait: 0, hop: 0, hopSeconds: SPIDER.hopSeconds, t: null, omega: 0, el, off: false });
+  const sp = placeable({ p: null, wait: 0, hop: 0, hopSeconds: SPIDER.hopSeconds, t: null, omega: 0, el });
   placeCrawlerAtEdge(sp, SPIDER.wait + delay);
   renderCrawler(sp);
   spiders.push(sp);

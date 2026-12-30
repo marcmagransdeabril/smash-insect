@@ -28,7 +28,7 @@ function spawnBoss() {
   el.alt = '';
   el.className = 'boss';
   spidersEl.appendChild(el);
-  boss = placeable({ p: null, wait: BOSS.wait, hop: 0, hopSeconds: BOSS.hopSeconds, t: null, omega: 0, hp: BOSS.hp, webIn: BOSS.firstWeb, el, off: false });
+  boss = placeable({ p: null, wait: BOSS.wait, hop: 0, hopSeconds: BOSS.hopSeconds, t: null, omega: 0, hp: BOSS.hp, webIn: BOSS.firstWeb, el });
   placeCrawlerAtEdge(boss, BOSS.wait);
   renderCrawler(boss);
   return boss;
@@ -40,7 +40,7 @@ function shootWeb() {
   el.src = BOSS.webs;
   el.alt = '';
   websEl.appendChild(el);
-  const web = { p: boss.p, t: tangentToward(boss.p, butterfly.p), omega: BOSS.webSpeed * m / sphereRadiusPx(), el, x: 0, y: 0, off: false };
+  const web = { p: boss.p, t: tangentToward(boss.p, butterfly.p), omega: BOSS.webSpeed * m / sphereRadiusPx(), el, x: 0, y: 0 };
   const q = placeEl(web);
   web.x = q.x;
   web.y = q.y;
