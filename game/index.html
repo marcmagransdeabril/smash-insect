@@ -8,13 +8,13 @@
 </head>
 <body>
   <header id="hud">
-    <div id="timer" aria-label="Tiempo">1:00.000</div>
     <div id="score" aria-label="Puntos">00000</div>
   </header>
   <div id="gameover" hidden>GAME OVER</div>
   <div id="tryagain" hidden>TRY AGAIN</div>
   <button id="tornado-btn" type="button" aria-label="Tornado"><img src="assets/img/tornado.svg" alt=""></button>
-  <main id="board"><div id="rainbow" aria-hidden="true"></div>
+  <main id="board"><canvas id="grid" aria-hidden="true"></canvas>
+    <div id="rainbow" aria-hidden="true"></div>
     <div id="shield" aria-hidden="true" hidden></div>
     <div id="magnet" aria-hidden="true" hidden><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
     <div id="bolts" aria-hidden="true"></div>
@@ -29,6 +29,13 @@
     <div id="popups" aria-hidden="true"></div>
     <img id="tornado" src="assets/img/tornado.svg" alt="" hidden>
   </main>
+  <script src="worlds/forrest.js"></script>
+  <script src="world.js"></script>
   <script src="game.js"></script>
+  <script src="enemies/crawler.js"></script>
+  <script src="enemies/spider.js"></script>
+  <script src="enemies/spider-blue.js"></script>
+  <script src="enemies/dragon.js"></script>
+  <script src="main.js"></script>
 </body>
 </html>

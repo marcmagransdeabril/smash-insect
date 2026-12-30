@@ -29,8 +29,30 @@ html, body {
   -webkit-user-select: none;
 }
 
-#timer { grid-area: 1 / 1; text-align: left; }
-#score { grid-area: 1 / 3; text-align: right; }
+#score {
+  grid-area: 1 / 3;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5em;
+}
+#score::before {
+  content: "";
+  flex: none;
+  width: 1em;
+  height: 1em;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23fff7b0'/%3E%3Cstop offset='0.45' stop-color='%23ffd400'/%3E%3Cstop offset='1' stop-color='%23ff9a00'/%3E%3C/linearGradient%3E%3C/defs%3E%3Ccircle cx='50' cy='50' r='47' fill='url(%23g)' stroke='%23ffb300' stroke-width='6'/%3E%3Ccircle cx='50' cy='50' r='34' fill='none' stroke='%23fff3a0' stroke-width='5'/%3E%3Crect x='44' y='26' width='12' height='48' rx='4' fill='%23fff3a0'/%3E%3Cpath d='M22 38 A32 32 0 0 1 42 20' fill='none' stroke='white' stroke-width='6' stroke-linecap='round'/%3E%3C/svg%3E") center / contain no-repeat;
+  filter: drop-shadow(0 0 0.15em #ffd400) drop-shadow(0 0 0.4em #ff9a00);
+}
+
+/* Meridians and parallels of the world (drawn by world.js) */
+#grid {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
 
 #board {
   position: fixed;
@@ -57,8 +79,8 @@ html, body {
 /* Main character: 20% of screen width, 10% of screen height */
 #butterfly {
   position: absolute;
-  left: 50%; /* overwritten by game.js (butterfly variable) */
-  top: 90%;
+  left: 50%; /* the player is always in the centre of the screen */
+  top: 50%;
   width: 20vw;
   height: 10vh;
   object-fit: contain;
@@ -89,8 +111,8 @@ html, body {
 /* Rainbow ring around the butterfly, shown when a rainbow ball is collected */
 #rainbow {
   position: absolute;
-  left: 50%; /* overwritten by game.js */
-  top: 90%;
+  left: 50%;
+  top: 50%;
   width: 36vmin;
   height: 36vmin;
   border-radius: 50%;
@@ -111,6 +133,20 @@ html, body {
   60%  { opacity: 1; }
   100% { opacity: 0; transform: translate(-50%, -50%) scale(1.2); }
 }
+
+/* Legs moving while a spider hops (the class is set by game.js) */
+#spiders img.walk1 { content: url(assets/img/spider-walk1.svg); }
+#spiders img.walk2 { content: url(assets/img/spider-walk2.svg); }
+#spiders img.walk3 { content: url(assets/img/spider-walk3.svg); }
+#spiders img.walk4 { content: url(assets/img/spider-walk4.svg); }
+#spiders img.walk5 { content: url(assets/img/spider-walk5.svg); }
+#spiders img.walk6 { content: url(assets/img/spider-walk6.svg); }
+#spiders img.boss.walk1 { content: url(assets/img/spider-blue-walk1.svg); }
+#spiders img.boss.walk2 { content: url(assets/img/spider-blue-walk2.svg); }
+#spiders img.boss.walk3 { content: url(assets/img/spider-blue-walk3.svg); }
+#spiders img.boss.walk4 { content: url(assets/img/spider-blue-walk4.svg); }
+#spiders img.boss.walk5 { content: url(assets/img/spider-blue-walk5.svg); }
+#spiders img.boss.walk6 { content: url(assets/img/spider-blue-walk6.svg); }
 
 /* Red spiders: they hop toward the butterfly (positions set by game.js) */
 #spiders {
@@ -303,8 +339,8 @@ html, body {
 /* Magnet: arrows around the butterfly pointing at it */
 #magnet {
   position: absolute;
-  left: 50%; /* overwritten by game.js */
-  top: 90%;
+  left: 50%;
+  top: 50%;
   width: 2vmin;
   height: 2vmin;
   transform: translate(-50%, -50%);
@@ -336,8 +372,8 @@ html, body {
 /* Shield: a rainbow aura that stays until a spider touches the butterfly */
 #shield {
   position: absolute;
-  left: 50%; /* overwritten by game.js */
-  top: 90%;
+  left: 50%;
+  top: 50%;
   width: 36vmin;
   height: 36vmin;
   border-radius: 50%;
@@ -388,8 +424,8 @@ html, body {
 /* the butterfly caught in a web: it can't move for a moment */
 #webnet {
   position: absolute;
-  left: 50%; /* overwritten by game.js */
-  top: 90%;
+  left: 50%;
+  top: 50%;
   width: 24vw;
   height: 16vh;
   object-fit: contain;

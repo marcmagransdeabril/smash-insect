@@ -2,7 +2,18 @@ const { test, expect } = require('@playwright/test');
 const { seedRandom } = require('./helpers');
 
 // Same Math.random sequence in every run, so ball positions are reproducible.
-test.beforeEach(async ({ page }) => { await seedRandom(page); });
+test.beforeEach(async ({ page }) => {
+  await seedRandom(page);
+  // helpers for placing things by their position on the screen (px), whatever the world does
+  await page.addInitScript(() => {
+    window.dragonPx = (fn) => { dragon.w = dragon.w.map((_, i) => { const [x, y] = fn(i); return unproject(x, y); }); syncDragon(); };
+    window.dragonHeadAt = (x, y) => {      // moves the whole dragon (and its coil) so that its head is at this px
+      const shift = (arr) => { const q0 = project(arr[0]), dx = x - q0.x, dy = y - q0.y; return arr.map(p => { const q = project(p); return unproject(q.x + dx, q.y + dy); }); };
+      dragon.coil = shift(dragon.coil); dragon.w = shift(dragon.w); syncDragon();
+    };
+    window.tornadoAt = (x, y) => { tornado.p0 = unproject(x, y); tornado.t0 = tangentToward(tornado.p0, butterfly.p); };
+  });
+});
 
 test('any key on the title screen opens the game', async ({ page, isMobile }) => {
   test.skip(isMobile, 'no keyboard on phones');
@@ -27,61 +38,40 @@ test.describe('touch', () => {
   });
 });
 
-test('game starts with timer on the top left and 00000 on the top right', async ({ page }) => {
+test('game starts with 00000 on the top right', async ({ page }) => {
   await page.goto('./game/');
   const vp = page.viewportSize();
-  const timer = page.locator('#timer');
   const score = page.locator('#score');
-  await expect(timer).toHaveText(/^(1:00|0:59)\.\d{3}$/);
   await expect(score).toHaveText('00000');
+  await expect(page.locator('#timer')).toHaveCount(0);
   // Measure the rendered text, not the grid cell that contains it
-  const textBox = (loc) => loc.evaluate(e => {
+  const s = await score.evaluate(e => {
     const r = document.createRange();
     r.selectNodeContents(e);
     const b = r.getBoundingClientRect();
     return { x: b.x, y: b.y, width: b.width, height: b.height };
   });
-  const t = await textBox(timer);
-  const s = await textBox(score);
-  expect(t.x).toBeGreaterThanOrEqual(0);                                // inside the screen
-  expect(t.x).toBeLessThan(vp.width * 0.1);                             // top left
-  expect(t.y).toBeLessThan(vp.height * 0.15);                           // on top
-  expect(s.x).toBeGreaterThan(t.x + t.width);                           // no overlap
   expect(s.x + s.width).toBeLessThanOrEqual(vp.width);                  // inside the screen
   expect(s.x + s.width).toBeGreaterThan(vp.width * 0.9);               // top right
-  expect(s.y).toBeLessThan(vp.height * 0.15);
-  expect(t.height).toBeGreaterThan(vp.height * 0.02);                   // big, not tiny
+  expect(s.y).toBeLessThan(vp.height * 0.15);                           // on top
+  expect(s.height).toBeGreaterThan(vp.height * 0.02);                   // big, not tiny
 });
 
 test('HUD uses the same retro font as START', async ({ page }) => {
   await page.goto('./game/');
   await page.evaluate(() => document.fonts.ready);
   expect(await page.evaluate(() => document.fonts.check('16px "Press Start 2P"'))).toBe(true);
-  expect(await page.locator('#timer').evaluate(e => getComputedStyle(e).fontFamily)).toContain('Press Start 2P');
+  expect(await page.locator('#score').evaluate(e => getComputedStyle(e).fontFamily)).toContain('Press Start 2P');
 });
 
-test('timer and score are JavaScript variables of the page', async ({ page }) => {
+test('score is a JavaScript variable of the page', async ({ page }) => {
   await page.goto('./game/');
-  const [t, sc] = await page.evaluate(() => [timeLeft, score]);
-  expect(t).toBeGreaterThan(59);
-  expect(t).toBeLessThanOrEqual(60);
+  const sc = await page.evaluate(() => score);
   expect(sc).toBe(0);
   await page.evaluate(() => { setScore(1234); });
   await expect(page.locator('#score')).toHaveText('01234');
   await page.evaluate(() => { addScore(10); });
   await expect(page.locator('#score')).toHaveText('01244');
-});
-
-test('timer counts down with milliseconds and stops at 0:00.000', async ({ page }) => {
-  await page.clock.install();
-  await page.goto('./game/');
-  await page.evaluate(() => { spiders.length = 0; window.spawnSpider = () => {}; window.spawnBoss = () => {}; }); // test the clock, not the spiders
-  await expect(page.locator('#timer')).toHaveText(/^(1:00|0:59)\.\d{3}$/);
-  await page.clock.runFor(1500);
-  await expect(page.locator('#timer')).toHaveText(/^0:(58\.\d{3}|57\.[5-9]\d\d)$/);
-  await page.clock.runFor(70000);
-  await expect(page.locator('#timer')).toHaveText('0:00.000');
-  expect(await page.evaluate(() => timeLeft)).toBe(0);
 });
 
 test('at zero it shows GAME OVER in red retro font', async ({ page }) => {
@@ -90,10 +80,10 @@ test('at zero it shows GAME OVER in red retro font', async ({ page }) => {
   await page.evaluate(() => { spiders.length = 0; window.spawnSpider = () => {}; window.spawnBoss = () => {}; }); // test the clock, not the spiders
   const go = page.locator('#gameover');
   await expect(go).toBeHidden();
-  await page.clock.runFor(61000);
+  await page.evaluate(() => { butterflyKilled = true; });
+  await page.clock.runFor(100);
   await expect(go).toBeVisible();
   await expect(go).toHaveText('GAME OVER');
-  await expect(page.locator('#timer')).toHaveText('0:00.000');
   expect(await go.evaluate(e => getComputedStyle(e).color)).toBe('rgb(255, 31, 31)');
   expect(await go.evaluate(e => getComputedStyle(e).fontFamily)).toContain('Press Start 2P');
 });
@@ -102,7 +92,8 @@ test('GAME OVER plays the squish + retro jingle once', async ({ page }) => {
   await page.clock.install();
   await page.goto('./game/');
   expect(await page.evaluate(() => gameOverSoundPlayed)).toBe(false);
-  await page.clock.runFor(61000);
+  await page.evaluate(() => { butterflyKilled = true; });
+  await page.clock.runFor(100);
   await expect(page.locator('#gameover')).toBeVisible();
   expect(await page.evaluate(() => gameOverSoundPlayed)).toBe(true);
 });
@@ -119,17 +110,22 @@ test('the player is an SVG (a caterpillar at first) sized 20% x 10% of the scree
   expect(Math.abs(b.height - vp.height * 0.1)).toBeLessThan(1.5);
 });
 
-test('butterfly position is a game.js variable, starting bottom-center', async ({ page }) => {
+test('the butterfly stays in the centre of the screen; its place in the world is a variable', async ({ page }) => {
   await page.goto('./game/');
-  expect(await page.evaluate(() => butterfly)).toEqual({ x: 0.5, y: 0.9 });
+  expect(await page.evaluate(() => [butterfly.x, butterfly.y])).toEqual([0.5, 0.5]);
+  const ll = await page.evaluate(() => playerLatLon());
+  expect(ll.lat).toBeCloseTo(20, 3);
+  expect(ll.lon).toBeCloseTo(0, 3);
   const vp = page.viewportSize();
-  const b = await page.locator('#butterfly').boundingBox();
-  expect(Math.abs(b.x + b.width / 2 - vp.width / 2)).toBeLessThan(1.5);
-  expect(b.y + b.height / 2).toBeGreaterThan(vp.height * 0.85);
-  await page.evaluate(() => { butterfly.x = 0.25; butterfly.y = 0.3; renderButterfly(); });
-  const c = await page.locator('#butterfly').boundingBox();
-  expect(Math.abs(c.x + c.width / 2 - vp.width * 0.25)).toBeLessThan(1.5);
-  expect(Math.abs(c.y + c.height / 2 - vp.height * 0.3)).toBeLessThan(1.5);
+  const centred = async () => {
+    const b = await page.locator('#butterfly').boundingBox();
+    expect(Math.abs(b.x + b.width / 2 - vp.width / 2)).toBeLessThan(1.5);
+    expect(Math.abs(b.y + b.height / 2 - vp.height / 2)).toBeLessThan(1.5);
+  };
+  await centred();
+  await page.evaluate(() => moveButterfly(1, 0, 0.3)); // the world turns; the butterfly stays
+  expect((await page.evaluate(() => playerLatLon())).lon).toBeGreaterThan(10);
+  await centred();
 });
 
 test('butterfly is actually painted on screen (not hidden behind the background)', async ({ page }) => {
@@ -162,27 +158,31 @@ test('butterfly collects a ball on top of it: a new ball appears and score +1', 
   expect(await page.locator('#balls i').count()).toBe(await page.evaluate(() => balls.length));
 });
 
-test('game starts with 15 balls at random positions, none under the butterfly', async ({ page }) => {
+test('the world starts with its balls spread over the sphere, none under the butterfly', async ({ page }) => {
   await page.goto('./game/');
   const info = await page.evaluate(() => ({
     n: balls.length,
+    want: WORLD.balls,
     dom: document.querySelectorAll('#balls i').length,
-    inBounds: balls.every(b => b.x >= 0 && b.x <= 1 && b.y >= 0 && b.y <= 1),
+    onSphere: balls.every(b => Math.abs(Math.hypot(...b.p) - 1) < 1e-9),
     under: balls.some(b => Math.abs(b.x - butterfly.x) <= 0.1 && Math.abs(b.y - butterfly.y) <= 0.05),
-    distinct: new Set(balls.map(b => b.x.toFixed(4))).size,
+    distinct: new Set(balls.map(b => b.p[0].toFixed(6))).size,
+    visible: balls.filter(b => !b.off).length,
   }));
-  expect(info.n).toBe(15);
-  expect(info.dom).toBe(15);
-  expect(info.inBounds).toBe(true);
+  expect(info.n).toBe(info.want);
+  expect(info.dom).toBe(info.want);
+  expect(info.onSphere).toBe(true);
   expect(info.under).toBe(false);
-  expect(info.distinct).toBe(15);
+  expect(info.distinct).toBe(info.want);
+  expect(info.visible).toBeGreaterThan(0);          // some are in sight
+  expect(info.visible).toBeLessThan(info.want / 2); // the world is bigger than the screen
   // white balls are white
-  const white = page.locator('#balls i:not(.power)').first();
+  const white = page.locator('#balls i:not(.power):not([style*="none"])').first();
   expect(await white.evaluate(e => getComputedStyle(e).backgroundColor)).toBe('rgb(255, 255, 255)');
 });
 
-test('the seeded random makes ball layouts reproducible', async ({ page }) => {
-  const layout = () => page.evaluate(() => balls.map(b => [b.x, b.y]));
+test('the world seed makes ball layouts reproducible', async ({ page }) => {
+  const layout = () => page.evaluate(() => balls.map(b => b.p));
   await page.goto('./game/');
   const a = await layout();
   await page.reload();
@@ -190,82 +190,103 @@ test('the seeded random makes ball layouts reproducible', async ({ page }) => {
 });
 
 
-test('arrow keys move the butterfly, also diagonally, and stop at the screen edges', async ({ page }) => {
+test('arrow keys move the butterfly over the world, also diagonally, and the world never ends', async ({ page }) => {
   await page.clock.install();
   await page.goto('./game/');
+  await page.evaluate(() => { spiders.length = 0; window.spawnSpider = () => {}; window.spawnBoss = () => {}; });
+  // where a mark left at the start now appears on the screen
+  await page.evaluate(() => { window.mark = butterfly.p; window.markAt = () => { const q = project(mark); return [(q.x - innerWidth / 2) / innerHeight, (q.y - innerHeight / 2) / innerHeight]; }; });
   await page.keyboard.down('ArrowLeft');
   await page.clock.runFor(250);
   await page.keyboard.up('ArrowLeft');
-  let b = await page.evaluate(() => ({ ...butterfly }));
-  expect(b.x).toBeGreaterThan(0.25);
-  expect(b.x).toBeLessThan(0.4);
-  expect(b.y).toBe(0.9);
-  const x0 = b.x;
-  await page.clock.runFor(300); // keys released: no more movement
-  expect((await page.evaluate(() => butterfly.x))).toBe(x0);
+  let [mx, my] = await page.evaluate(() => markAt());
+  expect(mx).toBeGreaterThan(0.1);          // moving left: the mark is now to the right
+  expect(Math.abs(my)).toBeLessThan(0.02);
+  const lat0 = await page.evaluate(() => playerLatLon());
+  await page.clock.runFor(300);             // keys released: no more movement
+  expect(await page.evaluate(() => playerLatLon())).toEqual(lat0);
+  expect(await page.evaluate(() => [butterfly.x, butterfly.y])).toEqual([0.5, 0.5]);
 
+  await page.evaluate(() => { window.mark = butterfly.p; });
   await page.keyboard.down('ArrowUp');
   await page.keyboard.down('ArrowRight');
   await page.clock.runFor(250);
   await page.keyboard.up('ArrowUp');
   await page.keyboard.up('ArrowRight');
-  b = await page.evaluate(() => ({ ...butterfly }));
-  expect(b.y).toBeLessThan(0.9);
-  expect(b.x).toBeGreaterThan(x0);
+  [mx, my] = await page.evaluate(() => markAt());
+  expect(mx).toBeLessThan(-0.03);           // it went up and right: the mark is down and left
+  expect(my).toBeGreaterThan(0.03);
+  expect(Math.hypot(mx, my)).toBeCloseTo(0.6 * 0.25 / 1, 1); // the same speed as straight (0.6 heights/s)
 
-  await page.keyboard.down('ArrowDown');
-  await page.keyboard.down('ArrowRight');
-  await page.clock.runFor(3000);
-  await page.keyboard.up('ArrowDown');
-  await page.keyboard.up('ArrowRight');
-  expect(await page.evaluate(() => ({ ...butterfly }))).toEqual({ x: 1, y: 1 });
-  // the picture follows the variable
-  const vp = page.viewportSize();
-  const box = await page.locator('#butterfly').boundingBox();
-  expect(Math.abs(box.x + box.width / 2 - vp.width)).toBeLessThan(1.5);
+  // going on in one direction goes around the world: a full turn is 2 * pi * size screens
+  await page.evaluate(() => { window.mark = butterfly.p; });
+  await page.keyboard.down('ArrowUp');
+  await page.clock.runFor(Math.round(2 * Math.PI * 2 / 0.6 * 1000));
+  await page.keyboard.up('ArrowUp');
+  expect(await page.evaluate(() => arcBetween(mark, butterfly.p))).toBeLessThan(0.1);
 });
 
 test('the butterfly cannot move after GAME OVER', async ({ page }) => {
   await page.clock.install();
   await page.goto('./game/');
   await page.evaluate(() => { spiders.length = 0; window.spawnSpider = () => {}; window.spawnBoss = () => {}; });
-  await page.clock.runFor(61000);
+  await page.evaluate(() => { butterflyKilled = true; });
+  await page.clock.runFor(100);
   await expect(page.locator('#gameover')).toBeVisible();
   await page.evaluate(() => { restartReadyAt = Infinity; }); // this test is about movement, not restarting
+  const before = await page.evaluate(() => butterfly.p);
   await page.keyboard.down('ArrowLeft');
   await page.clock.runFor(500);
   await page.keyboard.up('ArrowLeft');
   await page.mouse.move(10, 10);
   await page.mouse.down();
+  await page.clock.runFor(500);
   await page.mouse.up();
-  expect(await page.evaluate(() => ({ ...butterfly }))).toEqual({ x: 0.5, y: 0.9 });
+  expect(await page.evaluate(() => butterfly.p)).toEqual(before);
 });
 
-test('dragging with the mouse moves the butterfly to the pointer', async ({ page, isMobile }) => {
+test('holding the mouse button moves the butterfly toward the pointer', async ({ page, isMobile }) => {
   test.skip(isMobile, 'mouse test');
+  await page.clock.install();
   await page.goto('./game/');
+  await page.evaluate(() => { spiders.length = 0; window.spawnSpider = () => {}; window.spawnBoss = () => {}; });
   const vp = page.viewportSize();
-  await page.mouse.move(vp.width * 0.2, vp.height * 0.4); // no button: ignored
-  expect(await page.evaluate(() => ({ ...butterfly }))).toEqual({ x: 0.5, y: 0.9 });
+  const p0 = await page.evaluate(() => butterfly.p);
+  await page.mouse.move(vp.width * 0.9, vp.height * 0.5); // no button: ignored
+  await page.clock.runFor(300);
+  expect(await page.evaluate(() => butterfly.p)).toEqual(p0);
   await page.mouse.down();
-  await page.mouse.move(vp.width * 0.7, vp.height * 0.3);
+  await page.clock.runFor(400);
+  const q = await page.evaluate(() => { const q = project(window.mark = butterfly.p); return 0; });
+  const moved = await page.evaluate((p0) => { const q = project(p0); return [(q.x - innerWidth / 2) / innerHeight, (q.y - innerHeight / 2) / innerHeight]; }, p0);
+  expect(moved[0]).toBeLessThan(-0.1);       // it went right: where it was is now to the left
+  expect(Math.abs(moved[1])).toBeLessThan(0.02);
   await page.mouse.up();
-  const b = await page.evaluate(() => ({ ...butterfly }));
-  expect(b.x).toBeCloseTo(0.7, 2);
-  expect(b.y).toBeCloseTo(0.3, 2);
+  const stop = await page.evaluate(() => butterfly.p);
+  await page.clock.runFor(300);
+  expect(await page.evaluate(() => butterfly.p)).toEqual(stop);   // released: it stops
+  expect(await page.evaluate(() => [butterfly.x, butterfly.y])).toEqual([0.5, 0.5]);
 });
 
 test.describe('touch gameplay', () => {
   test.use({ hasTouch: true });
-  test('touching the screen with a finger moves the butterfly there', async ({ page }) => {
+test('keeping a finger on the screen moves the butterfly toward it', async ({ page }) => {
+    await page.clock.install();
     await page.goto('./game/');
+    await page.evaluate(() => { spiders.length = 0; window.spawnSpider = () => {}; window.spawnBoss = () => {}; });
     const vp = page.viewportSize();
-    await page.touchscreen.tap(vp.width * 0.25, vp.height * 0.6);
-    const b = await page.evaluate(() => ({ ...butterfly }));
-    expect(b.x).toBeCloseTo(0.25, 2);
-    expect(b.y).toBeCloseTo(0.6, 2);
-    const box = await page.locator('#butterfly').boundingBox();
-    expect(Math.abs(box.x + box.width / 2 - vp.width * 0.25)).toBeLessThan(1.5);
+    const p0 = await page.evaluate(() => butterfly.p);
+    const touch = (type, x, y) => page.evaluate(([type, x, y]) =>
+      window.dispatchEvent(new PointerEvent(type, { pointerType: 'touch', clientX: x, clientY: y, bubbles: true })), [type, x, y]);
+    await touch('pointerdown', vp.width * 0.5, vp.height * 0.1);   // above the centre
+    await page.clock.runFor(400);
+    const moved = await page.evaluate((p0) => { const q = project(p0); return [(q.x - innerWidth / 2) / innerHeight, (q.y - innerHeight / 2) / innerHeight]; }, p0);
+    expect(moved[1]).toBeGreaterThan(0.1);      // it went up: where it was is now below
+    expect(Math.abs(moved[0])).toBeLessThan(0.02);
+    await touch('pointerup', vp.width * 0.5, vp.height * 0.1);
+    const stop = await page.evaluate(() => butterfly.p);
+    await page.clock.runFor(300);
+    expect(await page.evaluate(() => butterfly.p)).toEqual(stop);
   });
 
   test('the game page disables browser scroll/zoom gestures', async ({ page }) => {
@@ -306,7 +327,7 @@ test('more spiders appear over time and hop slower than the butterfly', async ({
   const c0 = await count();
   await page.clock.runFor(20000);
   expect(await count()).toBeGreaterThan(c0);
-  expect(await page.evaluate(() => (SPIDER_HOP_DIST / SPIDER_HOP_SECONDS) < BUTTERFLY_SPEED)).toBe(true);
+  expect(await page.evaluate(() => (SPIDER.hopDist / SPIDER.hopSeconds) < BUTTERFLY_SPEED)).toBe(true);
 });
 
 test.describe('drained butterfly', () => {
@@ -358,15 +379,6 @@ test.describe('drained butterfly', () => {
     await expect.poll(() => widthOf(page), { timeout: 6000 }).toBeLessThan(full * 0.35);
   });
 
-  test('running out of time drains it too', async ({ page }) => {
-    await page.clock.install();
-    await page.goto('./game/');
-    await page.evaluate(() => { window.spawnBoss = () => {}; setScore(150); });   // the butterfly form
-    await page.evaluate(() => { spiders.length = 0; window.spawnSpider = () => {}; window.spawnBoss = () => {}; });
-    await page.clock.runFor(61000);
-    await expect(page.locator('#butterfly')).toHaveClass(/drained/);
-  });
-
   test('the rainbow ring is hidden when the butterfly dies', async ({ page }) => {
     await page.clock.install();
     await page.goto('./game/');
@@ -410,14 +422,6 @@ test.describe('try again', () => {
     const pos = () => t.evaluate(e => getComputedStyle(e).backgroundPositionX);
     const a = await pos();
     await expect.poll(pos).not.toBe(a);
-  });
-
-  test('also shown when time runs out', async ({ page }) => {
-    await page.clock.install();
-    await page.goto('./game/');
-    await page.evaluate(() => { spiders.length = 0; window.spawnSpider = () => {}; window.spawnBoss = () => {}; });
-    await page.clock.runFor(61000);
-    await expect(page.locator('#tryagain')).toBeVisible();
   });
 
   test('input right after game over is ignored', async ({ page }) => {
@@ -498,7 +502,7 @@ test.describe('tornado', () => {
   test('the caterpillar shoots in the direction it was moving', async ({ page, isMobile }) => {
     test.skip(isMobile, 'no keyboard on phones');
     await setup(page);
-    await page.evaluate(() => { butterfly.x = 0.5; butterfly.y = 0.5; renderButterfly(); });
+    await page.evaluate(() => { });
     const cases = [['ArrowRight', 1, 0], ['ArrowLeft', -1, 0], ['ArrowDown', 0, 1], ['ArrowUp', 0, -1]];
     for (const [key, ex, ey] of cases) {
       await page.keyboard.down(key);
@@ -518,7 +522,7 @@ test.describe('tornado', () => {
   test('the caterpillar also shoots diagonally when it moves diagonally', async ({ page, isMobile }) => {
     test.skip(isMobile, 'no keyboard on phones');
     await setup(page);
-    await page.evaluate(() => { butterfly.x = 0.4; butterfly.y = 0.5; renderButterfly(); });
+    await page.evaluate(() => { });
     await page.keyboard.down('ArrowRight');
     await page.keyboard.down('ArrowDown');
     await page.clock.runFor(400);
@@ -623,10 +627,9 @@ test.describe('points popups', () => {
     await page.goto('./game/');
     await page.evaluate(() => { window.spawnSpider = () => {}; window.spawnBoss = () => {}; spiders.length = 0; });
     const spot = await page.evaluate(() => {
-      const b = balls[0]; b.x = 0.3; b.y = 0.5;
+      const b = balls[0]; b.x = 0.5; b.y = 0.5;
       return { x: b.x, y: b.y };
     });
-    await page.evaluate(() => { butterfly.x = 0.3; butterfly.y = 0.5; renderButterfly(); });
     await page.clock.runFor(50);
     const pop = page.locator('#popups b');
     await expect(pop).toHaveCount(1);
@@ -731,14 +734,14 @@ test.describe('power balls', () => {
   test('red gives speed: arrow keys move twice as fast, with lightning behind', async ({ page, isMobile }) => {
     test.skip(isMobile, 'no keyboard on phones');
     await setup(page);
-    await page.evaluate(() => { butterfly.x = 0.1; butterfly.y = 0.5; renderButterfly(); });
     await grab(page, 'red');
     await page.clock.runFor(50);
     expect(await page.evaluate(() => speedActive())).toBe(true);
+    const p0 = await page.evaluate(() => butterfly.p);
     await page.keyboard.down('ArrowRight');
     await page.clock.runFor(300);
     await page.keyboard.up('ArrowRight');
-    const moved = await page.evaluate(() => butterfly.x - 0.1);
+    const moved = await page.evaluate((p0) => arcBetween(p0, butterfly.p) * WORLD.size, p0);   // in screen heights
     expect(moved).toBeGreaterThan(0.6 * 0.3 * 1.6);   // clearly more than the caterpillar's normal speed (0.18)
     await expect(page.locator('#bolts i').first()).toBeAttached();
   });
@@ -746,13 +749,13 @@ test.describe('power balls', () => {
   test('the lightning is behind the butterfly (opposite to where it moves)', async ({ page, isMobile }) => {
     test.skip(isMobile, 'no keyboard on phones');
     await setup(page);
-    await page.evaluate(() => { butterfly.x = 0.3; butterfly.y = 0.5; renderButterfly(); });
+    await page.evaluate(() => { });
     await grab(page, 'red');
     await page.keyboard.down('ArrowRight');
     await page.clock.runFor(200);
     const bolt = await page.evaluate(() => {
       const el = document.querySelector('#bolts i');
-      return { x: parseFloat(el.style.left), bx: butterfly.x * innerWidth };
+      return { x: parseFloat(el.style.left), bx: innerWidth / 2 };
     });
     await page.keyboard.up('ArrowRight');
     expect(bolt.x).toBeLessThan(bolt.bx);
@@ -765,17 +768,17 @@ test.describe('power balls', () => {
     await page.clock.runFor(50);
     await page.clock.runFor(8200);
     expect(await page.evaluate(() => speedActive())).toBe(false);
-    await page.evaluate(() => { butterfly.x = 0.1; renderButterfly(); document.querySelectorAll('#bolts i').forEach(e => e.remove()); });
+    await page.evaluate(() => { document.querySelectorAll('#bolts i').forEach(e => e.remove()); window.p0 = butterfly.p; });
     await page.keyboard.down('ArrowRight');
     await page.clock.runFor(300);
     await page.keyboard.up('ArrowRight');
-    expect(await page.evaluate(() => butterfly.x - 0.1)).toBeLessThan(0.3);
+    expect(await page.evaluate(() => arcBetween(p0, butterfly.p) * WORLD.size)).toBeLessThan(0.3);
     await expect(page.locator('#bolts i')).toHaveCount(0);
   });
 
   test('yellow gives a magnet: arrows around the butterfly and nearby balls come to it', async ({ page }) => {
     await setup(page);
-    await page.evaluate(() => { butterfly.x = 0.5; butterfly.y = 0.5; renderButterfly(); balls.forEach(b => { b.x = 0.02; b.y = 0.02; b.el.style.left = '2%'; b.el.style.top = '2%'; }); });
+    await page.evaluate(() => { balls.forEach(b => { b.x = 0.02; b.y = 0.02; b.el.style.left = '2%'; b.el.style.top = '2%'; }); });
     await expect(page.locator('#magnet')).toBeHidden();
     await grab(page, 'yellow');
     await page.clock.runFor(50);
@@ -796,7 +799,7 @@ test.describe('power balls', () => {
 
   test('a ball out of the magnet range does not move', async ({ page }) => {
     await setup(page);
-    await page.evaluate(() => { butterfly.x = 0.5; butterfly.y = 0.5; renderButterfly(); balls.forEach(b => { b.x = 0.02; b.y = 0.02; }); });
+    await page.evaluate(() => { balls.forEach(b => { b.x = 0.02; b.y = 0.02; }); });
     await grab(page, 'yellow');
     await page.clock.runFor(500);
     expect(await page.evaluate(() => balls[0].x)).toBeCloseTo(0.02, 5);
@@ -837,7 +840,7 @@ test.describe('power balls', () => {
     await page.clock.runFor(100);
     await expect(page.locator('#gameover')).toBeHidden();
     // the spider was sent back to an edge, not left on top of the butterfly
-    const state = await page.evaluate(() => ({ shield, edge: [spiders[0].x, spiders[0].y].some(v => v === 0 || v === 1) }));
+    const state = await page.evaluate(() => ({ shield, edge: spiders[0].x < 0 || spiders[0].x > 1 || spiders[0].y < 0 || spiders[0].y > 1 }));
     expect(state).toEqual({ shield: false, edge: true });
     await expect(page.locator('#shield')).toBeHidden({ timeout: 3000 });
     await expect(page.locator('#butterfly')).not.toHaveClass(/drained/);
@@ -902,15 +905,6 @@ test.describe('power balls', () => {
     expect(info.bgs).toEqual(['none']);
   });
 
-  test('collecting a white ball never changes the time left', async ({ page }) => {
-    await page.clock.install();
-    await page.goto('./game/');
-    await page.evaluate(() => { spiders.length = 0; window.spawnSpider = () => {}; window.spawnBoss = () => {}; balls[0].x = butterfly.x; balls[0].y = butterfly.y; });
-    await page.clock.runFor(100);
-    await page.clock.runFor(60000);
-    await expect(page.locator('#gameover')).toBeVisible();
-  });
-
   test('power balls give no points', async ({ page }) => {
     await setup(page);
     await grab(page, 'red');
@@ -951,7 +945,7 @@ test.describe('extra coverage', () => {
     await page.clock.install();
     await page.goto('./game/');
     await quiet(page);
-    await page.evaluate(() => { butterfly.x = 0.5; butterfly.y = 0.5; renderButterfly(); spawnPowerBall('yellow', butterfly.x, butterfly.y); });
+    await page.evaluate(() => { spawnPowerBall('yellow', butterfly.x, butterfly.y); });
     await page.clock.runFor(100);
     await page.evaluate(() => { window.__p = spawnPowerBall('red', 0.7, 0.5); });
     const d0 = await page.evaluate(() => Math.abs(window.__p.x - butterfly.x));
@@ -1018,7 +1012,7 @@ test.describe('extra coverage', () => {
     const d0 = await d();
     await page.clock.runFor(500);
     expect(await d()).toBeLessThan(d0);
-    const info = await page.evaluate(() => ({ per: SPIDER_HOP_DIST / SPIDER_HOP_SECONDS, cycle: SPIDER_HOP_DIST / (SPIDER_HOP_SECONDS + SPIDER_WAIT) }));
+    const info = await page.evaluate(() => ({ per: SPIDER.hopDist / SPIDER.hopSeconds, cycle: SPIDER.hopDist / (SPIDER.hopSeconds + SPIDER.wait) }));
     expect(info.per).toBeLessThan(0.8);     // slower than the butterfly even mid-hop
     expect(info.cycle).toBeLessThan(info.per);
   });
@@ -1035,12 +1029,12 @@ test.describe('extra coverage', () => {
     await page.goto('./game/');
     // fill the screen to the cap, parked far from the butterfly
     await page.evaluate(() => {
-      while (spiders.length < SPIDER_MAX) spawnSpider();
+      while (spiders.length < SPIDER.max) spawnSpider();
       setInterval(() => spiders.forEach(s => { s.x = 0.02; s.y = 0.02; s.wait = 1e6; }), 20);
     });
     await page.clock.runFor(30000);
     expect(await page.evaluate(() => spiders.length)).toBe(12);
-    expect(await page.evaluate(() => SPIDER_MAX)).toBe(12);
+    expect(await page.evaluate(() => SPIDER.max)).toBe(12);
   });
 
 });
@@ -1101,7 +1095,7 @@ test.describe('big blue spider', () => {
     const d0 = await d();
     await page.clock.runFor(700);
     expect(await d()).toBeLessThan(d0);
-    expect(await page.evaluate(() => BOSS_HOP_DIST / (BOSS_HOP_SECONDS + BOSS_WAIT) < SPIDER_HOP_DIST / (SPIDER_HOP_SECONDS + SPIDER_WAIT))).toBe(true);
+    expect(await page.evaluate(() => BOSS.hopDist / (BOSS.hopSeconds + BOSS.wait) < SPIDER.hopDist / (SPIDER.hopSeconds + SPIDER.wait))).toBe(true);
   });
 
   test('it shoots webs toward the butterfly every few seconds', async ({ page }) => {
@@ -1110,7 +1104,7 @@ test.describe('big blue spider', () => {
     await calm(page);
     await reachFour(page);
     await page.clock.runFor(100);
-    await page.evaluate(() => { boss.wait = 1e6; boss.x = 0.5; boss.y = 0.1; butterfly.x = 0.5; butterfly.y = 0.9; renderButterfly(); });
+    await page.evaluate(() => { boss.wait = 1e6; boss.x = 0.5; boss.y = 0.1; });
     await expect(page.locator('#webs img')).toHaveCount(0);
     await page.clock.runFor(2200);
     await expect(page.locator('#webs img')).toHaveCount(1);
@@ -1127,25 +1121,28 @@ test.describe('big blue spider', () => {
     await calm(page);
     await reachFour(page);
     await page.clock.runFor(100);
-    await page.evaluate(() => { boss.wait = 1e6; boss.webIn = 1e6; const w = shootWeb(); w.x = butterfly.x * innerWidth; w.y = butterfly.y * innerHeight; });
+    await page.evaluate(() => { boss.wait = 1e6; boss.webIn = 1e6; const w = shootWeb(); w.p = unproject(innerWidth / 2, innerHeight / 2); w.omega = 0; });
     await page.clock.runFor(100);
     expect(await page.evaluate(() => isStuck())).toBe(true);
     await expect(page.locator('#webnet')).toBeVisible();
     await expect(page.locator('#webs img')).toHaveCount(0);
     // arrow keys and the pointer do nothing while it is stuck
-    const before = await page.evaluate(() => ({ ...butterfly }));
+    const before = await page.evaluate(() => butterfly.p);
     await page.keyboard.down('ArrowLeft');
     await page.clock.runFor(500);
     await page.keyboard.up('ArrowLeft');
-    await page.mouse.click(30, 30);
-    expect(await page.evaluate(() => ({ ...butterfly }))).toEqual(before);
+    await page.mouse.move(30, 30);
+    await page.mouse.down();
+    await page.clock.runFor(300);
+    await page.mouse.up();
+    expect(await page.evaluate(() => butterfly.p)).toEqual(before);
     // then it is free again
     await page.clock.runFor(2000);
     await expect(page.locator('#webnet')).toBeHidden();
     await page.keyboard.down('ArrowLeft');
     await page.clock.runFor(300);
     await page.keyboard.up('ArrowLeft');
-    expect(await page.evaluate(() => butterfly.x)).toBeLessThan(before.x);
+    expect(await page.evaluate(() => butterfly.p)).not.toEqual(before);
   });
 
   test('the web net is drawn over the butterfly', async ({ page }) => {
@@ -1169,7 +1166,7 @@ test.describe('big blue spider', () => {
     await page.clock.runFor(100);
     await page.evaluate(() => { boss.wait = 1e6; boss.webIn = 1e6; spawnPowerBall('blue', butterfly.x, butterfly.y); });
     await page.clock.runFor(100);
-    await page.evaluate(() => { const w = shootWeb(); w.x = butterfly.x * innerWidth; w.y = butterfly.y * innerHeight; });
+    await page.evaluate(() => { const w = shootWeb(); w.p = unproject(innerWidth / 2, innerHeight / 2); w.omega = 0; });
     await page.clock.runFor(100);
     expect(await page.evaluate(() => ({ stuck: isStuck(), shield }))).toEqual({ stuck: false, shield: false });
   });
@@ -1180,7 +1177,7 @@ test.describe('big blue spider', () => {
     await calm(page);
     await reachFour(page);
     await page.clock.runFor(100);
-    await page.evaluate(() => { boss.wait = 1e6; boss.webIn = 1e6; boss.x = 0.5; boss.y = 0.5; butterfly.x = 0.9; butterfly.y = 0.5; renderButterfly(); shootWeb(); butterfly.x = 0.1; renderButterfly(); webs[0].vx = 3000; webs[0].vy = 0; });
+    await page.evaluate(() => { boss.wait = 1e6; boss.webIn = 1e6; boss.x = 0.8; boss.y = 0.5; shootWeb(); webs[0].t = v3.mul(webs[0].t, -1); webs[0].omega = 2; });
     await page.clock.runFor(2000);
     expect(await page.evaluate(() => webs.length)).toBe(0);
   });
@@ -1193,7 +1190,7 @@ test.describe('big blue spider', () => {
     await page.clock.runFor(100);
     await page.evaluate(() => { boss.wait = 1e6; boss.webIn = 1e6; boss.x = 0.02; boss.y = 0.02; launchTornado(); });
     await page.clock.runFor(50);
-    await page.evaluate(() => { const w = shootWeb(); w.vx = 0; w.vy = 0; w.x = tornado.x; w.y = tornado.y; });
+    await page.evaluate(() => { const w = shootWeb(); w.p = unproject(tornado.x, tornado.y); w.omega = 0; });
     await page.clock.runFor(100);
     expect(await page.evaluate(() => webs.length)).toBe(0);
   });
@@ -1285,7 +1282,7 @@ test.describe('turquoise dragon', () => {
     });
   };
   const summon = async (page) => {
-    await page.evaluate(() => { ballsCollected = DRAGON_AT_BALLS; });
+    await page.evaluate(() => { ballsCollected = DRAGON.afterBalls; });
     await page.clock.runFor(50);
   };
   const skipCoil = async (page) => {
@@ -1294,10 +1291,7 @@ test.describe('turquoise dragon', () => {
   const fast = (page) => page.evaluate(() => { dragon.fireIn = 1e6; });
   // coil in the top-left corner and butterfly in the bottom-right: a long way to chase
   const faraway = (page) => page.evaluate(() => {
-    const dx = innerWidth * 0.12 - dragon.pts[0].x, dy = innerHeight * 0.12 - dragon.pts[0].y;
-    dragon.pts.forEach(p => { p.x += dx; p.y += dy; });
-    dragon.coil.forEach(p => { p.x += dx; p.y += dy; });
-    butterfly.x = 0.97; butterfly.y = 0.97; renderButterfly();
+    dragonHeadAt(innerWidth * 0.12, innerHeight * 0.12);
     dragon.fireIn = 1e6;
   });
 
@@ -1316,7 +1310,7 @@ test.describe('turquoise dragon', () => {
     await page.evaluate(() => spawnPowerBall('red', butterfly.x, butterfly.y));
     await page.clock.runFor(50);
     expect(await page.evaluate(() => ballsCollected)).toBe(1);
-    expect(await page.evaluate(() => DRAGON_AT_BALLS)).toBe(100);
+    expect(await page.evaluate(() => DRAGON.afterBalls)).toBe(100);
   });
 
   test('it arrives with the 100th ball, not before, and only once', async ({ page }) => {
@@ -1339,7 +1333,7 @@ test.describe('turquoise dragon', () => {
     await summon(page);
     await expect(page.locator('#dragon img.head')).toHaveAttribute('src', 'assets/img/dragon-head.svg');
     await expect(page.locator('#dragon img.tail')).toHaveAttribute('src', 'assets/img/dragon-tail.svg');
-    expect(await page.locator('#dragon i').count()).toBe(await page.evaluate(() => DRAGON_SEGMENTS - 1));
+    expect(await page.locator('#dragon i').count()).toBe(await page.evaluate(() => DRAGON.segments - 1));
     for (const sel of ['img.head', 'img.tail']) {
       expect(await page.locator(`#dragon ${sel}`).evaluate(e => e.complete && e.naturalWidth > 0)).toBe(true);
     }
@@ -1420,8 +1414,8 @@ test.describe('turquoise dragon', () => {
   test('while coiled it stays in place, watches the butterfly, does not shoot and cannot hurt', async ({ page }) => {
     await setup(page);
     await summon(page);
+    await page.evaluate(() => { dragonHeadAt(innerWidth / 2, innerHeight / 2); });
     const start = await page.evaluate(() => ({ ...dragon.pts[0] }));
-    await page.evaluate(() => { butterfly.x = dragon.pts[0].x / innerWidth; butterfly.y = dragon.pts[0].y / innerHeight; renderButterfly(); });
     await page.clock.runFor(1500);
     const end = await page.evaluate(() => ({ ...dragon.pts[0] }));
     expect(Math.hypot(end.x - start.x, end.y - start.y)).toBeLessThan(10);   // it only breathes and sways
@@ -1456,7 +1450,7 @@ test.describe('turquoise dragon', () => {
     const d0 = await d();
     await page.clock.runFor(2000);
     expect(await d()).toBeLessThan(d0);
-    expect(await page.evaluate(() => DRAGON_SPEED < BUTTERFLY_SPEED)).toBe(true);
+    expect(await page.evaluate(() => DRAGON.speed < BUTTERFLY_SPEED)).toBe(true);
   });
 
   test('it moves like a snake: the body follows the head along its path', async ({ page }) => {
@@ -1464,15 +1458,21 @@ test.describe('turquoise dragon', () => {
     await summon(page);
     await skipCoil(page);
     await fast(page);
-    await page.evaluate(() => { butterfly.x = 0.95; butterfly.y = 0.05; renderButterfly(); });
+    await page.keyboard.down('ArrowRight');             // the butterfly runs away, then comes back
+    await page.keyboard.down('ArrowUp');
     await page.clock.runFor(3000);
-    await page.evaluate(() => { butterfly.x = 0.05; butterfly.y = 0.95; renderButterfly(); });
+    await page.keyboard.up('ArrowRight');
+    await page.keyboard.up('ArrowUp');
+    await page.keyboard.down('ArrowLeft');
+    await page.keyboard.down('ArrowDown');
     await page.clock.runFor(1500);
+    await page.keyboard.up('ArrowLeft');
+    await page.keyboard.up('ArrowDown');
     const r = await page.evaluate(() => {
       const m = Math.min(innerWidth, innerHeight);
       const gaps = [];
       for (let i = 1; i < dragon.pts.length; i++) gaps.push(Math.hypot(dragon.pts[i].x - dragon.pts[i - 1].x, dragon.pts[i].y - dragon.pts[i - 1].y) / m);
-      return { maxGap: Math.max(...gaps), seg: DRAGON_SEG_DIST, len: dragon.pts.length };
+      return { maxGap: Math.max(...gaps), seg: DRAGON.segDist, len: dragon.pts.length };
     });
     expect(r.maxGap).toBeLessThanOrEqual(r.seg + 0.001);   // links never stretch apart
     // body is curved, not a straight line
@@ -1491,19 +1491,19 @@ test.describe('turquoise dragon', () => {
     await summon(page);
     await skipCoil(page);
     await fast(page);
-    await page.evaluate(() => { dragon.heading = 0; butterfly.x = 0.02; butterfly.y = 0.5; renderButterfly(); dragon.pts[0].x = innerWidth * 0.5; dragon.pts[0].y = innerHeight * 0.5; });
+    await page.evaluate(() => { dragonHeadAt(innerWidth * 0.8, innerHeight * 0.5); dragon.t = v3.mul(tangentToward(dragon.w[0], butterfly.p), -1); });
     await page.clock.runFor(200);
     const h = await page.evaluate(() => dragon.heading);
     expect(Math.abs(h)).toBeGreaterThan(0.1);                       // it started to turn
     expect(Math.abs(h)).toBeLessThan(Math.PI * 0.9);                // but not a sudden U-turn
-    expect(await page.evaluate(() => DRAGON_TURN)).toBeGreaterThan(0);
+    expect(await page.evaluate(() => DRAGON.turn)).toBeGreaterThan(0);
   });
 
   test('it spits fireballs at the butterfly every couple of seconds', async ({ page }) => {
     await setup(page);
     await summon(page);
     await skipCoil(page);
-    await page.evaluate(() => { dragon.fireIn = 0; butterfly.x = 0.9; butterfly.y = 0.9; renderButterfly(); dragon.pts[0].x = 100; dragon.pts[0].y = 100; });
+    await page.evaluate(() => { dragon.fireIn = 0; dragonHeadAt(100, 100); });
     await page.clock.runFor(100);
     await expect(page.locator('#fireballs i')).toHaveCount(1);
     const f0 = await page.evaluate(() => ({ x: fires[0].x, y: fires[0].y }));
@@ -1513,7 +1513,7 @@ test.describe('turquoise dragon', () => {
     expect(f1.y).toBeGreaterThan(f0.y);
     const bg = await page.locator('#fireballs i').evaluate(e => getComputedStyle(e).backgroundImage);
     expect(bg).toContain('radial-gradient');
-    expect(await page.evaluate(() => DRAGON_FIRE_EVERY)).toBeGreaterThan(1);
+    expect(await page.evaluate(() => DRAGON.fireEvery)).toBeGreaterThan(1);
   });
 
   test('a fireball that hits the butterfly kills it', async ({ page }) => {
@@ -1521,7 +1521,7 @@ test.describe('turquoise dragon', () => {
     await summon(page);
     await skipCoil(page);
     await fast(page);
-    await page.evaluate(() => { const f = shootFire(); f.x = butterfly.x * innerWidth; f.y = butterfly.y * innerHeight; });
+    await page.evaluate(() => { const f = shootFire(); f.p = unproject(innerWidth / 2, innerHeight / 2); f.omega = 0; });
     await page.clock.runFor(100);
     await expect(page.locator('#gameover')).toBeVisible();
   });
@@ -1533,7 +1533,7 @@ test.describe('turquoise dragon', () => {
     await fast(page);
     await page.evaluate(() => spawnPowerBall('blue', butterfly.x, butterfly.y));
     await page.clock.runFor(100);
-    await page.evaluate(() => { const f = shootFire(); f.x = butterfly.x * innerWidth; f.y = butterfly.y * innerHeight; });
+    await page.evaluate(() => { const f = shootFire(); f.p = unproject(innerWidth / 2, innerHeight / 2); f.omega = 0; });
     await page.clock.runFor(100);
     await expect(page.locator('#gameover')).toBeHidden();
     expect(await page.evaluate(() => ({ shield, fires: fires.length }))).toEqual({ shield: false, fires: 0 });
@@ -1544,7 +1544,7 @@ test.describe('turquoise dragon', () => {
     await summon(page);
     await skipCoil(page);
     await fast(page);
-    await page.evaluate(() => { const f = shootFire(); f.x = innerWidth - 5; f.y = 5; f.vx = 2000; f.vy = 0; });
+    await page.evaluate(() => { const f = shootFire(); f.p = unproject(innerWidth - 5, 5); f.t = tangentToward(f.p, unproject(innerWidth - 5, 100)); f.t = v3.mul(f.t, -1); f.omega = 1; });
     await page.clock.runFor(500);
     expect(await page.evaluate(() => fires.length)).toBe(0);
   });
@@ -1556,11 +1556,11 @@ test.describe('turquoise dragon', () => {
     await fast(page);
     await page.evaluate(() => spawnPowerBall('blue', butterfly.x, butterfly.y));
     await page.clock.runFor(100);
-    await page.evaluate(() => { butterfly.x = dragon.pts[0].x / innerWidth; butterfly.y = dragon.pts[0].y / innerHeight; renderButterfly(); });
+    await page.evaluate(() => { dragonHeadAt(innerWidth / 2, innerHeight / 2); });
     await page.clock.runFor(100);
     await expect(page.locator('#gameover')).toBeHidden();
     expect(await page.evaluate(() => shield)).toBe(false);
-    await page.evaluate(() => { dragonGraceUntil = 0; butterfly.x = dragon.pts[0].x / innerWidth; butterfly.y = dragon.pts[0].y / innerHeight; renderButterfly(); });
+    await page.evaluate(() => { dragonGraceUntil = 0; dragonHeadAt(innerWidth / 2, innerHeight / 2); });
     await page.clock.runFor(100);
     await expect(page.locator('#gameover')).toBeVisible();
   });
@@ -1572,7 +1572,7 @@ test.describe('turquoise dragon', () => {
     await fast(page);
     await page.evaluate(() => { launchTornado(); });
     await page.clock.runFor(50);
-    await page.evaluate(() => { const f = shootFire(); f.vx = 0; f.vy = 0; f.x = tornado.x; f.y = tornado.y; });
+    await page.evaluate(() => { const f = shootFire(); f.p = unproject(tornado.x, tornado.y); f.omega = 0; });
     await page.clock.runFor(100);
     expect(await page.evaluate(() => fires.length)).toBe(0);
   });
@@ -1582,16 +1582,14 @@ test.describe('turquoise dragon', () => {
     await summon(page);
     await skipCoil(page);
     expect(await page.evaluate(() => dragon.hp)).toBe(10);
-    expect(await page.evaluate(() => DRAGON_HP)).toBe(10);
+    expect(await page.evaluate(() => DRAGON.hp)).toBe(10);
     const hit = async () => {
       await page.evaluate(() => {
-        dragon.fireIn = 1e6; dragon.pts.forEach(p => { p.x = 0; p.y = 0; });
-        dragon.pts[0].x = innerWidth * 0.5; dragon.pts[0].y = innerHeight * 0.5;
-        dragon.pts.forEach((p, i) => { p.x = innerWidth * 0.5 + i * 3; p.y = innerHeight * 0.5; });
-        butterfly.x = 0.98; butterfly.y = 0.98; renderButterfly();
+        dragon.fireIn = 1e6;
+        dragonPx((i) => [innerWidth * 0.1 + i * 3, innerHeight * 0.1]);
         tornadoReadyAt = 0; tornado = null;   // never depend on the previous trip having ended
         launchTornado();
-        tornado.x0 = innerWidth * 0.5; tornado.y0 = innerHeight * 0.5; tornado.dx = 0; tornado.dy = 0;
+        tornadoAt(innerWidth * 0.1, innerHeight * 0.1);
       });
       await page.clock.runFor(1000);
     };
@@ -1614,9 +1612,9 @@ test.describe('turquoise dragon', () => {
     await skipCoil(page);
     await page.evaluate(() => {
       dragon.fireIn = 1e6;
-      dragon.pts.forEach((p, i) => { p.x = innerWidth * 0.5 + i * 3; p.y = innerHeight * 0.5; });
+      dragonPx((i) => [innerWidth * 0.1 + i * 3, innerHeight * 0.1]);
       launchTornado();
-      tornado.x0 = innerWidth * 0.5; tornado.y0 = innerHeight * 0.5; tornado.dx = 0; tornado.dy = 0;
+      tornadoAt(innerWidth * 0.1, innerHeight * 0.1);
     });
     await page.clock.runFor(1000);
     expect(await page.evaluate(() => dragon.hp)).toBe(9);
@@ -1628,10 +1626,10 @@ test.describe('turquoise dragon', () => {
     await skipCoil(page);
     await page.evaluate(() => {
       dragon.fireIn = 1e6;
-      dragon.pts.forEach((p, i) => { p.x = 20 + i * 4; p.y = 20; });   // head far from the tornado
+      dragonPx((i) => [innerWidth * 0.1 + i * 4, innerHeight * 0.1]);   // head far from the tornado
       const last = dragon.pts[dragon.pts.length - 1];
       launchTornado();
-      tornado.x0 = last.x; tornado.y0 = innerHeight * 0.1 + 0; tornado.y0 = last.y; tornado.dx = 0; tornado.dy = 0;
+      tornadoAt(last.x, last.y);
     });
     await page.clock.runFor(1000);
     expect(await page.evaluate(() => dragon.hp)).toBe(9);
@@ -1703,11 +1701,10 @@ test.describe('caterpillar and butterfly', () => {
 
   test('it only evolves once (and keeps the same position and size)', async ({ page }) => {
     await page.goto('./game/');
-    await page.evaluate(() => { butterfly.x = 0.3; butterfly.y = 0.4; renderButterfly(); });
     await evolveNow(page);
     await page.evaluate(() => { window.__n = 0; const o = evolve; window.evolve = () => { window.__n++; o(); }; setScore(500); });
     expect(await page.evaluate(() => window.__n)).toBe(0);
-    expect(await page.evaluate(() => ({ ...butterfly }))).toEqual({ x: 0.3, y: 0.4 });
+    expect(await page.evaluate(() => [butterfly.x, butterfly.y])).toEqual([0.5, 0.5]);
     await expect(page.locator('#butterfly')).not.toHaveClass(/evolve/, { timeout: 3000 });
     const b = await page.locator('#butterfly').boundingBox(), vp = page.viewportSize();
     expect(Math.abs(b.width - vp.width * 0.2)).toBeLessThan(1.5);
@@ -1720,18 +1717,18 @@ test.describe('caterpillar and butterfly', () => {
     await page.goto('./game/');
     await quiet(page);
     const run = async () => {
-      await page.evaluate(() => { butterfly.x = 0.1; butterfly.y = 0.5; renderButterfly(); });
+      const p0 = await page.evaluate(() => butterfly.p);
       await page.keyboard.down('ArrowRight');
       await page.clock.runFor(300);
       await page.keyboard.up('ArrowRight');
-      return page.evaluate(() => butterfly.x - 0.1);
+      return page.evaluate((p0) => arcBetween(p0, butterfly.p), p0);
     };
     const slow = await run();
     await evolveNow(page);
     const fast = await run();
     expect(fast).toBeGreaterThan(slow * 1.25);
     expect(await page.evaluate(() => CATERPILLAR_SPEED < BUTTERFLY_SPEED)).toBe(true);
-    expect(slow).toBeCloseTo(0.6 * 0.3, 1);
+    expect(slow).toBeCloseTo(0.6 * 0.3 / 2, 1);   // radians: 0.6 heights/s over a world of radius 2
   });
 
   test('the caterpillar can still use the tornado, once every 2.5 seconds', async ({ page, isMobile }) => {
@@ -1835,7 +1832,7 @@ test.describe('caterpillar in sections', () => {
     balls.forEach(b => { b.x = 0.02; b.y = 0.02; });
   });
   const headPx = (page) => page.evaluate(() => ({ x: butterfly.x * innerWidth, y: butterfly.y * innerHeight }));
-  const ringsPx = (page) => page.evaluate(() => rings.map(r => ({ x: r.x, y: r.y })));
+  const ringsPx = (page) => page.evaluate(() => rings.map(r => ({ x: project(r.p).x, y: project(r.p).y })));
   const gapPx = (page) => page.evaluate(() => RING_GAP * innerHeight);
 
   test('the caterpillar has 5 segments: a head plus 4 body rings, each a green SVG', async ({ page }) => {
@@ -1889,8 +1886,7 @@ test.describe('caterpillar in sections', () => {
     await page.goto('./game/');
     await page.evaluate(() => setScore(120));            // 4 rings: the longest caterpillar
     await quiet(page);
-    await page.evaluate(() => { butterfly.x = 0.2; butterfly.y = 0.5; renderButterfly(); });
-    await page.clock.runFor(1500);
+        await page.clock.runFor(1500);
     await page.keyboard.down('ArrowRight');
     await page.clock.runFor(600);
     await page.keyboard.up('ArrowRight');
@@ -1912,13 +1908,12 @@ test.describe('caterpillar in sections', () => {
     await page.goto('./game/');
     await page.evaluate(() => setScore(120));            // 4 rings: the longest caterpillar
     await quiet(page);
-    await page.evaluate(() => { butterfly.x = 0.3; butterfly.y = 0.7; renderButterfly(); });
     await page.clock.runFor(1500);
     await page.keyboard.down('ArrowRight');
-    await page.clock.runFor(250);
+    await page.clock.runFor(450);
     await page.keyboard.up('ArrowRight');
     await page.keyboard.down('ArrowUp');
-    await page.clock.runFor(120);
+    await page.clock.runFor(200);
     const pts = [await headPx(page), ...(await ringsPx(page))];
     await page.keyboard.up('ArrowUp');
     const first = pts[0], last = pts[pts.length - 1];
@@ -1934,8 +1929,7 @@ test.describe('caterpillar in sections', () => {
     await page.goto('./game/');
     await page.evaluate(() => setScore(120));            // 4 rings: the longest caterpillar
     await quiet(page);
-    await page.evaluate(() => { butterfly.x = 0.3; butterfly.y = 0.7; renderButterfly(); });
-    await page.clock.runFor(1500);
+        await page.clock.runFor(1500);
     await page.keyboard.down('ArrowRight');
     await page.clock.runFor(300);
     await page.keyboard.up('ArrowRight');
@@ -1947,11 +1941,11 @@ test.describe('caterpillar in sections', () => {
     rots.forEach(t => expect(t).toContain('rotate('));
     // the ring angle equals the direction to the piece in front
     const ok = await page.evaluate(() => {
-      let px = butterfly.x * innerWidth, py = butterfly.y * innerHeight;
+      let px = innerWidth / 2, py = innerHeight / 2;
       return rings.every((r) => {
-        const ang = Math.atan2(py - r.y, px - r.x) + Math.PI / 2;
+        const ang = Math.atan2(py - project(r.p).y, px - project(r.p).x) + Math.PI / 2;
         const got = parseFloat(r.el.style.transform.match(/rotate\(([-\d.e]+)rad\)/)[1]);
-        px = r.x; py = r.y;
+        px = project(r.p).x; py = project(r.p).y;
         return Math.abs(Math.atan2(Math.sin(ang - got), Math.cos(ang - got))) < 0.15;
       });
     });
@@ -1964,13 +1958,13 @@ test.describe('caterpillar in sections', () => {
     await page.evaluate(() => setScore(120));            // 4 rings: the longest caterpillar
     await quiet(page);
     const maxLink = () => page.evaluate(() => {
-      let px = butterfly.x * innerWidth, py = butterfly.y * innerHeight, worst = 0;
-      for (const r of rings) { worst = Math.max(worst, Math.hypot(px - r.x, py - r.y)); px = r.x; py = r.y; }
+      let px = innerWidth / 2, py = innerHeight / 2, worst = 0;
+      for (const r of rings) { worst = Math.max(worst, Math.hypot(px - project(r.p).x, py - project(r.p).y)); px = project(r.p).x; py = project(r.p).y; }
       return worst / innerHeight;
     });
     const gap = await page.evaluate(() => RING_GAP);
-    for (const [x, y] of [[0.1, 0.5], [0.9, 0.1], [0.5, 0.95], [0.02, 0.02], [0.98, 0.9]]) {
-      await page.evaluate(([nx, ny]) => { butterfly.x = nx; butterfly.y = ny; renderButterfly(); }, [x, y]);
+    for (const [x, y] of [[1, 0], [0, 1], [-1, 0], [0.7, -0.7], [-0.7, -0.7]]) {
+      await page.evaluate(([dx, dy]) => moveButterfly(dx, dy, 0.4), [x, y]);   // the head jumps a long way
       await page.clock.runFor(50);                      // a frame or two later
       expect(await maxLink()).toBeLessThanOrEqual(gap + 0.001);
     }
@@ -1982,15 +1976,15 @@ test.describe('caterpillar in sections', () => {
     await page.goto('./game/');
     await page.evaluate(() => setScore(120));            // 4 rings: the longest caterpillar
     await quiet(page);
-    await page.evaluate(() => { butterfly.x = 0.5; butterfly.y = 0.5; renderButterfly(); });
+    await page.evaluate(() => { });
     const gap = await page.evaluate(() => RING_GAP);
     for (const key of ['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp']) {
       await page.keyboard.down(key);
       for (let i = 0; i < 6; i++) {
         await page.clock.runFor(50);
         const worst = await page.evaluate(() => {
-          let px = butterfly.x * innerWidth, py = butterfly.y * innerHeight, w = 0;
-          for (const r of rings) { w = Math.max(w, Math.hypot(px - r.x, py - r.y)); px = r.x; py = r.y; }
+          let px = innerWidth / 2, py = innerHeight / 2, w = 0;
+          for (const r of rings) { w = Math.max(w, Math.hypot(px - project(r.p).x, py - project(r.p).y)); px = project(r.p).x; py = project(r.p).y; }
           return w / innerHeight;
         });
         expect(worst).toBeLessThanOrEqual(gap + 0.001);
@@ -2073,15 +2067,6 @@ test.describe('caterpillar in sections', () => {
     expect(await ringsPx(page)).toEqual(r0);
   });
 
-  test('running out of time also squashes the caterpillar', async ({ page }) => {
-    await page.clock.install();
-    await page.goto('./game/');
-    await page.evaluate(() => setScore(120));            // 4 rings: the longest caterpillar
-    await quiet(page);
-    await page.clock.runFor(61000);
-    await expect(page.locator('#butterfly')).toHaveClass(/squashed/);
-  });
-
   test('restarting brings back a normal, unsquashed caterpillar', async ({ page, isMobile }) => {
     test.skip(isMobile, 'no keyboard on phones');
     await page.clock.install();
@@ -2153,10 +2138,10 @@ test.describe('caterpillar grows', () => {
     await expect(img).toHaveClass(/grow/);
     expect(await img.evaluate(e => getComputedStyle(e).animationName)).toBe('ring-grow');
     await expect(img).not.toHaveClass(/grow/, { timeout: 3000 });
-    const d = await page.evaluate(() => Math.hypot(butterfly.x * innerWidth - rings[0].x, butterfly.y * innerHeight - rings[0].y) / innerHeight);
+    const d = await page.evaluate(() => Math.hypot(innerWidth / 2 - project(rings[0].p).x, innerHeight / 2 - project(rings[0].p).y) / innerHeight);
     expect(d).toBeLessThanOrEqual(await page.evaluate(() => RING_GAP) + 0.001);
     await page.evaluate(() => setScore(60));
-    const d2 = await page.evaluate(() => Math.hypot(rings[0].x - rings[1].x, rings[0].y - rings[1].y) / innerHeight);
+    const d2 = await page.evaluate(() => Math.hypot(project(rings[0].p).x - project(rings[1].p).x, project(rings[0].p).y - project(rings[1].p).y) / innerHeight);
     expect(d2).toBeLessThanOrEqual(await page.evaluate(() => RING_GAP) + 0.001);
     expect(d2).toBeGreaterThan(0.01);
   });
@@ -2184,7 +2169,7 @@ test.describe('caterpillar grows', () => {
     await page.goto('./game/');
     await page.evaluate(() => { window.spawnBoss = () => {}; setScore(60); spiders[0].wait = 1e6; });
     // a spider on the second ring, far from the head
-    await page.evaluate(() => { spiders[0].x = rings[1].x / innerWidth; spiders[0].y = rings[1].y / innerHeight; });
+    await page.evaluate(() => { spiders[0].p = rings[1].p; });
     await page.clock.runFor(100);
     await expect(page.locator('#gameover')).toBeVisible();
   });
@@ -2212,7 +2197,7 @@ test.describe('caterpillar grows', () => {
     await page.goto('./game/');
     await page.evaluate(() => { window.spawnBoss = () => {}; setScore(60); spiders[0].wait = 1e6; spawnPowerBall('blue', butterfly.x, butterfly.y); });
     await page.clock.runFor(100);
-    await page.evaluate(() => { spiders[0].x = rings[0].x / innerWidth; spiders[0].y = rings[0].y / innerHeight; });
+    await page.evaluate(() => { spiders[0].p = rings[0].p; });
     await page.clock.runFor(100);
     await expect(page.locator('#gameover')).toBeHidden();
     expect(await page.evaluate(() => shield)).toBe(false);
@@ -2229,7 +2214,7 @@ test.describe('caterpillar grows', () => {
       }
       const hit = await page.evaluate((w) => {
         const r = rings[2];
-        return w === 'web' ? touchesBody(r.x, r.y, 4) : touchesBody(r.x, r.y, 4);
+        return w === 'web' ? touchesBody(project(r.p).x, project(r.p).y, 4) : touchesBody(project(r.p).x, project(r.p).y, 4);
       }, what);
       expect(hit).toBe(true);
       expect(await page.evaluate(() => touchesBody(1, 1, 3))).toBe(false);
@@ -2239,7 +2224,7 @@ test.describe('caterpillar grows', () => {
   test('a butterfly has no body to hit', async ({ page }) => {
     await page.goto('./game/');
     await page.evaluate(() => setScore(120));
-    const r = await page.evaluate(() => ({ x: rings[1].x, y: rings[1].y }));
+    const r = await page.evaluate(() => ({ x: project(rings[1].p).x, y: project(rings[1].p).y }));
     await page.evaluate(() => setScore(150));
     expect(await page.evaluate(([x, y]) => touchesBody(x, y, 5), [r.x, r.y])).toBe(false);
   });
@@ -2265,7 +2250,7 @@ test.describe('tornado leans along its path', () => {
     await page.clock.install();
     await page.goto('./game/');
     await quiet(page);
-    await page.evaluate(() => { butterfly.x = 0.5; butterfly.y = 0.5; renderButterfly(); });
+    await page.evaluate(() => { });
     for (const [key, deg] of [['ArrowRight', 90], ['ArrowDown', 180], ['ArrowLeft', 270]]) {
       await page.keyboard.down(key);
       await page.clock.runFor(500);
@@ -2281,8 +2266,7 @@ test.describe('tornado leans along its path', () => {
     await page.clock.install();
     await page.goto('./game/');
     await quiet(page);
-    await page.evaluate(() => { butterfly.x = 0.3; butterfly.y = 0.5; renderButterfly(); });
-    await page.keyboard.down('ArrowRight');
+        await page.keyboard.down('ArrowRight');
     await page.clock.runFor(400);
     await page.keyboard.up('ArrowRight');
     await page.evaluate(() => launchTornado());
@@ -2303,8 +2287,7 @@ test.describe('tornado leans along its path', () => {
     await page.clock.install();
     await page.goto('./game/');
     await quiet(page);
-    await page.evaluate(() => { butterfly.x = 0.3; butterfly.y = 0.4; renderButterfly(); });
-    await page.keyboard.down('ArrowRight');
+        await page.keyboard.down('ArrowRight');
     await page.keyboard.down('ArrowDown');
     await page.clock.runFor(500);
     await page.keyboard.up('ArrowRight');
