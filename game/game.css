@@ -488,6 +488,8 @@ html, body {
   transform-origin: 30% 35%;
 }
 #dragon img.arm { position: absolute; }
+/* each piece gets its own layer: moving and turning it does not draw its (big) picture again */
+#dragon i, #dragon img { will-change: transform; }
 #dragon img.arm.front {
   width: calc(5vmin * var(--scale, 1));
   height: calc(5.5vmin * var(--scale, 1));
