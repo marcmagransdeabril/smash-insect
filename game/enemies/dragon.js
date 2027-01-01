@@ -3,9 +3,9 @@
 // so it changes position in curves. It spits fireballs. The tornado hurts it: `hp` hits kill it.
 // The settings below are the defaults; the world's configuration (worlds/*.js) can replace them.
 const DRAGON = {
-  afterBalls: 100,
+  afterBalls: 0,      // it arrives at the start of the game (so that it can be seen)
   hp: 10,
-  segments: 18,       // body links between head and tail
+  segments: 9,        // body links between head and tail
   speed: 0.28,        // smaller screen sides per second (the player does 0.6-0.8)
   turn: 1.8,          // radians per second
   scale: 3,           // how big it is: its picture, its body links and where it hurts (1 = the first size)
@@ -27,6 +27,9 @@ let dragon = null;
 let dragonSpawned = false;
 let dragonGraceUntil = 0;
 
+// arms: the link of the body they hang from and which drawing they use (one on each side)
+const LIMBS = [{ seg: 2, kind: 'front' }, { seg: 5, kind: 'back' }];
+
 const segSize = (i) => (6.4 - i * 0.2) * DRAGON.scale; // vmin; the body narrows toward the tail
 
 // Coiled pose, built from the same articulated links as the moving dragon: the head sits in the
@@ -34,8 +37,8 @@ const segSize = (i) => (6.4 - i * 0.2) * DRAGON.scale; // vmin; the body narrows
 // Returns px positions; spawnDragon puts them on the world.
 function coilPoints(cx, cy, m) {
   const pts = [{ x: cx, y: cy }];                 // the head, in the middle of the coil
-  const link = 0.9 * DRAGON.segDist * m;          // links a little closer than when stretched out
-  const k = 0.06 * m * DRAGON.scale / (2 * Math.PI);             // the spiral opens by one body width per turn
+  const link = 0.7 * DRAGON.segDist * m;          // links a little closer than when stretched out
+  const k = 0.032 * m * DRAGON.scale / (2 * Math.PI);             // the spiral opens by one body width per turn
   let theta = -1.2, r = link;
   const theta0 = theta;
   for (let i = 1; i <= DRAGON.segments; i++) {
@@ -51,8 +54,15 @@ function spawnDragon() {
   const w = window.innerWidth, h = window.innerHeight, m = Math.min(w, h);
   // coils up at a random spot of the screen, away from the player
   const a = worldRandom() * 2 * Math.PI, r = (0.5 + worldRandom() * 0.1) * m;
-  const cx = Math.max(0.12 * w, Math.min(0.88 * w, w / 2 + Math.cos(a) * r));
-  const cy = Math.max(0.12 * h, Math.min(0.88 * h, h / 2 + Math.sin(a) * r));
+  let cx = Math.max(0.12 * w, Math.min(0.88 * w, w / 2 + Math.cos(a) * r));
+  let cy = Math.max(0.12 * h, Math.min(0.88 * h, h / 2 + Math.sin(a) * r));
+  for (let tries = 0; tries < 40; tries++) { // a place of the screen without trees or rocks
+    const u = unproject(cx, cy);
+    if (u && !decorBlocked(u, 0.2 * m)) break;
+    const a2 = worldRandom() * 2 * Math.PI, r2 = (0.5 + worldRandom() * 0.1) * m;
+    cx = Math.max(0.12 * w, Math.min(0.88 * w, w / 2 + Math.cos(a2) * r2));
+    cy = Math.max(0.12 * h, Math.min(0.88 * h, h / 2 + Math.sin(a2) * r2));
+  }
   const head = document.createElement('img');
   head.src = 'assets/img/dragon-head.svg';
   head.alt = '';
@@ -68,12 +78,23 @@ function spawnDragon() {
     hp: DRAGON.hp,
     w: coil.map(p => p.slice()),                  // the points of the body, on the world
     coil, t: tangentToward(coil[0], butterfly.p), // t: the way the head goes
-    heading: 0, pts: [], segEls: [], headEl: head, tailEl: tail,
+    heading: 0, pts: [], segEls: [], limbs: [], headEl: head, tailEl: tail,
     fireIn: DRAGON.firstFire, state: 'coiled', stateT: 0,
   };
+  for (const { seg, kind } of LIMBS) {            // the arms are drawn under the body
+    for (const side of [-1, 1]) {
+      const el = document.createElement('img');
+      el.src = `assets/img/dragon-arm-${kind}.svg`;
+      el.alt = '';
+      el.className = `arm ${kind}`;
+      dragonEl.appendChild(el);
+      dragon.limbs.push({ el, seg, side, phase: seg + side });
+    }
+  }
   for (let i = 1; i < DRAGON.segments; i++) {
     const el = document.createElement('i');
-    el.style.width = el.style.height = `${segSize(i)}vmin`;
+    el.style.width = `${segSize(i) * 1.05}vmin`;
+    el.style.height = `${segSize(i) * 0.6}vmin`;
     dragonEl.appendChild(el);
     dragon.segEls.push(el);
   }
@@ -106,14 +127,25 @@ function renderDragon() {
     show(el, p);
     el.style.left = `${p.x}px`;
     el.style.top = `${p.y}px`;
-    el.style.transform = `translate(-50%, -50%) rotate(${Math.atan2(q.y - p.y, q.x - p.x)}rad)`;
+    const ang = Math.atan2(q.y - p.y, q.x - p.x);
+    el.style.transform = `translate(-50%, -50%) rotate(${ang}rad) scaleY(${Math.cos(ang) < 0 ? -1 : 1})`; // belly down
   });
+  const sec = performance.now() / 1000;
+  for (const l of dragon.limbs) {                 // the arms swing a little, as if the dragon walked
+    const p = dragon.pts[l.seg], q = dragon.pts[l.seg - 1];
+    show(l.el, p);
+    l.el.style.left = `${p.x}px`;
+    l.el.style.top = `${p.y}px`;
+    const ang = Math.atan2(q.y - p.y, q.x - p.x) * 180 / Math.PI;
+    const swing = Math.sin(sec * 5 + l.phase * 1.7) * 12 * l.side;
+    l.el.style.transform = `rotate(${ang + l.side * 90 - 90 + l.side * 25 + swing}deg) scaleX(${-l.side})`;
+  }
   const last = dragon.pts[dragon.pts.length - 1], prev = dragon.pts[dragon.pts.length - 2];
   const ta = Math.atan2(last.y - prev.y, last.x - prev.x) * 180 / Math.PI;
   show(dragon.tailEl, last);
   dragon.tailEl.style.left = `${last.x}px`;
   dragon.tailEl.style.top = `${last.y}px`;
-  dragon.tailEl.style.transform = `translate(-50%, -50%) rotate(${ta}deg)`;
+  dragon.tailEl.style.transform = `translate(-30%, -35%) rotate(${ta}deg) scaleY(${Math.cos(ta * Math.PI / 180) < 0 ? -1 : 1})`;
 }
 
 function shootFire() {
@@ -144,7 +176,7 @@ function hitDragon() {
   if (d.hp <= 0) {
     dragon = null;
     dragonEl.classList.remove('coiled');
-    [d.headEl, d.tailEl, ...d.segEls].forEach(el => { el.classList.add('dying'); setTimeout(() => el.remove(), 600); });
+    [d.headEl, d.tailEl, ...d.segEls, ...d.limbs.map(l => l.el)].forEach(el => { el.classList.add('dying'); setTimeout(() => el.remove(), 600); });
     fires.slice().forEach(removeFire);
     showPoints(DRAGON.pointsKill, head.x / w, head.y / h);
     addScore(DRAGON.pointsKill);
@@ -199,9 +231,19 @@ function stepDragon(now) {
     const turn = Math.max(-DRAGON.turn * dt, Math.min(DRAGON.turn * dt, diff));
     dragon.t = v3.norm(v3.add(v3.mul(dragon.t, Math.cos(turn)), v3.mul(v3.cross(head[0], dragon.t), Math.sin(turn))));
     const k = dragon.state === 'unrolling' ? 0.5 + 0.5 * dragon.stateT / DRAGON.unrollSeconds : 1;
-    const a = advance(head[0], dragon.t, DRAGON.speed * m * dt * k / R);
-    head[0] = a.p;
-    dragon.t = a.t;
+    const stepAngle = DRAGON.speed * m * dt * k / R, rHead = 0.04 * m * DRAGON.scale;
+    let a = advance(head[0], dragon.t, stepAngle);
+    if (decorBlocked(a.p, rHead) && !decorBlocked(head[0], rHead)) { // a tree or a rock: it turns aside
+      a = null;
+      for (const deg of [30, -30, 60, -60, 90, -90, 135, -135]) {
+        const b = advance(head[0], rotateTangent(head[0], dragon.t, deg * DEG), stepAngle);
+        if (!decorBlocked(b.p, rHead)) { a = b; break; }
+      }
+    }
+    if (a) {
+      head[0] = a.p;
+      dragon.t = a.t;
+    }
     // every segment keeps its distance from the one in front
     for (let i = 1; i < head.length; i++) {
       const dd = arcBetween(head[i], head[i - 1]), want = DRAGON.segDist * m / R;

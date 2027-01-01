@@ -6,6 +6,7 @@ const SPIDER = {
   startDelay: 3,      // seconds before the first spider starts hopping
   wait: 0.7,          // seconds resting between hops
   hopSeconds: 0.35,
+  radius: 0.03,       // footprint, for the scenery (fraction of the smaller screen side)
   hopDist: 0.18,      // hop length, in screen heights
   every: 8,           // a new spider every 8 seconds
   max: 12,

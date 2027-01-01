@@ -11,8 +11,9 @@ WORLDS.forrest = {
   // The enemies of this world. `type` is the file in enemies/ that defines its looks and behaviour;
   // the other values replace that enemy's default settings.
   enemies: [
+    { type: 'cave', count: 7 }, // spiders come out of these; they can't be killed. Placed with the world's seed
     { type: 'spider', startDelay: 3, every: 8, max: 12 },
     { type: 'spider-blue', afterSpiders: 4 },
-    { type: 'dragon', afterBalls: 100 },
+    { type: 'dragon', afterBalls: 0 },
   ],
 };

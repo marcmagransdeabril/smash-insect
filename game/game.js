@@ -88,7 +88,7 @@ function stepMovement(now) {
   setFacing(dx, dy);
   steering = { x: dx, y: dy };
   const speed = character().speed * (speedActive() ? SPEED_BOOST : 1) * k;
-  moveButterfly(dx, dy, speed * dt / WORLD.size); // screen heights -> radians
+  moveButterflyAround(dx, dy, speed * dt / WORLD.size); // screen heights -> radians
 }
 
 // Where a thing of the world is on the screen, in px, for the collisions.
@@ -104,9 +104,9 @@ const underButterfly = (b) =>
 
 function spawnBall() {
   let b;
-  do { // never spawn under the player (it would be collected at once)
+  do { // never spawn under the player (it would be collected at once), nor inside a tree or a rock
     b = placeable({ p: randomWorldPoint(), el: null, off: true });
-  } while (underButterfly(b));
+  } while (underButterfly(b) || decorBlocked(b.p, 0.02 * window.innerHeight));
   b.el = document.createElement('i');
   b.el.style.display = 'none';
   ballsEl.appendChild(b.el);
@@ -258,7 +258,7 @@ const magnetActive = () => performance.now() < magnetUntil;
 function spawnPowerBall(type = POWER_TYPES[Math.floor(worldRandom() * POWER_TYPES.length)], x, y) {
   const b = placeable({ p: null, type, el: document.createElement('i') });
   if (x === undefined) {
-    do { b.p = randomPointNear(0.4, 1.2); } while (underButterfly(b));
+    do { b.p = randomPointNear(0.4, 1.2); } while (underButterfly(b) || decorBlocked(b.p, 0.03 * window.innerHeight));
   } else {
     b.p = unproject(x * window.innerWidth, y * window.innerHeight);
   }
@@ -677,6 +677,7 @@ const activeEnemies = [];  // filled by main.js, when every enemy's file has bee
 
 function renderWorld() {
   drawGrid();
+  renderDecor();
   for (const b of balls) placeEl(b);
   for (const b of powerBalls) placeEl(b);
   for (const b of bolts) placeEl(b);

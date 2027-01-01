@@ -19,6 +19,19 @@ function renderCrawler(sp) {
   }
 }
 
+// The way of the next hop: toward the player, or the nearest way around what is solid (trees,
+// rocks, logs). cfg.radius: its footprint, as a fraction of the smaller screen side.
+function hopDirection(sp, len, cfg) {
+  const toward = tangentToward(sp.p, butterfly.p);
+  const r = (cfg.radius || 0.03) * Math.min(window.innerWidth, window.innerHeight);
+  if (decorBlocked(sp.p, r)) return toward; // already inside something: it may leave
+  for (const deg of [0, 35, -35, 70, -70, 110, -110, 150, -150]) {
+    const t = rotateTangent(sp.p, toward, deg * DEG);
+    if (!decorBlocked(advance(sp.p, t, len / 2).p, r) && !decorBlocked(advance(sp.p, t, len).p, r)) return t;
+  }
+  return null;
+}
+
 // one step of its life: it rests, then hops toward the player in a straight line over the sphere.
 // cfg: wait (s resting), hopSeconds, hopDist (screen heights)
 function crawlerStep(sp, dt, cfg) {
@@ -32,17 +45,22 @@ function crawlerStep(sp, dt, cfg) {
     sp.wait -= dt;
     if (sp.wait <= 0) {
       const len = Math.min(arcBetween(sp.p, butterfly.p), cfg.hopDist / WORLD.size);
-      sp.t = tangentToward(sp.p, butterfly.p);
-      sp.omega = len / cfg.hopSeconds;
-      sp.hopSeconds = cfg.hopSeconds;
-      sp.hop = cfg.hopSeconds;
+      const t = hopDirection(sp, len, cfg);
+      if (t) { // (no free way: it stays and tries again)
+        sp.t = t;
+        sp.omega = len / cfg.hopSeconds;
+        sp.hopSeconds = cfg.hopSeconds;
+        sp.hop = cfg.hopSeconds;
+      }
       sp.wait = cfg.wait;
     }
   }
 }
 
+// Spiders come out of the entrance of the cave nearest to the player (enemies/cave.js). Without
+// caves in the world they come in at a random edge of the screen.
 function placeCrawlerAtEdge(sp, wait) {
-  sp.p = edgePoint();
+  sp.p = (typeof nearestCave === 'function' && nearestCave()) || edgePoint();
   sp.wait = wait;
   sp.hop = 0;
 }

@@ -148,6 +148,39 @@ html, body {
 #spiders img.boss.walk5 { content: url(assets/img/spider-blue-walk5.svg); }
 #spiders img.boss.walk6 { content: url(assets/img/spider-blue-walk6.svg); }
 
+/* Scenery: grass, trees, rocks and logs (positions set by decor.js; sizes use --u, the screen height) */
+#decor {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+#decor img {
+  position: absolute;
+  height: auto;
+  transform: translate(-50%, -50%);
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-user-drag: none;
+}
+
+/* Caves: where the spiders come from (positions set by enemies/cave.js). The picture's
+   entrance (41% across, 80% down) is the point of the cave on the world. */
+#caves {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+#caves img {
+  position: absolute;
+  width: 34vmin;
+  transform: translate(-41%, -80%);
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-user-drag: none;
+}
+
 /* Red spiders: they hop toward the butterfly (positions set by game.js) */
 #spiders {
   position: absolute;
@@ -439,23 +472,33 @@ html, body {
 #dragon, #fireballs { position: absolute; inset: 0; pointer-events: none; }
 #dragon i {
   position: absolute;
-  border-radius: 50%;
-  background:
-    radial-gradient(circle at 30% 50%, transparent 0 46%, rgba(10, 111, 111, 0.7) 48% 58%, transparent 60%) 0 0 / 100% 55%,
-    radial-gradient(circle at 35% 30%, #8ff7f2, #1ec8c8 55%, #0a8a8a);
-  border: 0.35vmin solid #0a6f6f;
+  background: url(assets/img/dragon-body.svg) center / 100% 100% no-repeat;  /* one link of the body, from the drawing */
   transform: translate(-50%, -50%);
 }
 #dragon img.head {
   position: absolute;
-  width: calc(17vmin * var(--scale, 1));
-  height: calc(13.6vmin * var(--scale, 1));
+  width: calc(11vmin * var(--scale, 1));
+  height: calc(13vmin * var(--scale, 1));
   z-index: 1;
 }
 #dragon img.tail {
   position: absolute;
-  width: calc(8vmin * var(--scale, 1));
-  height: calc(4vmin * var(--scale, 1));
+  width: calc(7.4vmin * var(--scale, 1));
+  height: calc(5.6vmin * var(--scale, 1));
+  transform-origin: 30% 35%;
+}
+#dragon img.arm { position: absolute; }
+#dragon img.arm.front {
+  width: calc(5vmin * var(--scale, 1));
+  height: calc(5.5vmin * var(--scale, 1));
+  transform-origin: 50% 4%;
+  margin: calc(-0.22vmin * var(--scale, 1)) 0 0 calc(-2.5vmin * var(--scale, 1));
+}
+#dragon img.arm.back {
+  width: calc(5vmin * var(--scale, 1));
+  height: calc(4.1vmin * var(--scale, 1));
+  transform-origin: 22% 4%;
+  margin: calc(-0.16vmin * var(--scale, 1)) 0 0 calc(-1.1vmin * var(--scale, 1));
 }
 #dragon img.head.hit { filter: brightness(2.5) saturate(0.4); }
 #dragon .dying { animation: dragon-die 0.5s ease-in forwards; }

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 80" role="img" aria-label="tree-pine">
+<g stroke-linejoin="round" stroke-linecap="round">
+<rect x="26" y="58" width="8" height="18" fill="#7a4a24" stroke="#4a2a10" stroke-width="2"/>
+<path d="M30 4 L50 30 L40 30 L54 50 L42 50 L58 64 L2 64 L18 50 L6 50 L20 30 L10 30 Z" fill="#2f7d32" stroke="#1b4d1e" stroke-width="2"/>
+<path d="M30 4 L40 18 L30 22 L20 18 Z" fill="#43a047"/>
+<path d="M20 30 L30 26 L40 30 L30 36 Z" fill="#43a047" opacity=".7"/>
+</g>
+</svg>

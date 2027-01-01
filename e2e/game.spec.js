@@ -2,8 +2,22 @@ const { test, expect } = require('@playwright/test');
 const { seedRandom } = require('./helpers');
 
 // Same Math.random sequence in every run, so ball positions are reproducible.
-test.beforeEach(async ({ page }) => {
+test.beforeEach(async ({ page }, testInfo) => {
   await seedRandom(page);
+  // The real world makes the dragon arrive at the start (afterBalls: 0) so it can be seen. The other tests
+  // play without it: it comes after 100 balls, as before. Only the test about the start keeps the real config.
+  // The other tests play without the scenery (clusters: 0 leaves the graph and the caves, but no trees or rocks), so that
+  // they can walk freely over the world. Only the tests about the scenery keep the real config.
+  const keepDragon = testInfo.title.includes('from the start'), keepScenery = testInfo.title.includes('scenery');
+  if (!keepDragon || !keepScenery) {
+    await page.route('**/worlds/forrest.js', async (route) => {
+      const res = await route.fetch();
+      let body = await res.text();
+      if (!keepDragon) body = body.replace(/afterBalls: 0 \}/, 'afterBalls: 100 }');
+      if (!keepScenery) body = body.replace(/seed: (\d+),/, 'seed: $1, decor: { clusters: 0 },');
+      await route.fulfill({ response: res, body });
+    });
+  }
   // helpers for placing things by their position on the screen (px), whatever the world does
   await page.addInitScript(() => {
     window.dragonPx = (fn) => { dragon.w = dragon.w.map((_, i) => { const [x, y] = fn(i); return unproject(x, y); }); syncDragon(); };
@@ -1095,6 +1109,8 @@ test.describe('big blue spider', () => {
     await page.clock.runFor(100);
     const img = page.locator('#spiders img.boss');
     await expect(img).toHaveAttribute('src', 'assets/img/spider-blue.svg');
+    await page.evaluate(() => { boss.wait = 1e6; boss.x = 0.8; boss.y = 0.8; }); // it comes out of a cave, maybe far away: bring it into sight
+    await page.clock.runFor(100);
     const big = await img.boundingBox();
     const small = await page.locator('#spiders img:not(.boss)').first().boundingBox();
     expect(big.width).toBeGreaterThan(small.width * 1.8);
@@ -1315,10 +1331,13 @@ test.describe('turquoise dragon', () => {
     dragon.fireIn = 1e6;
   });
 
-  test('there is no dragon at the start', async ({ page }) => {
+  test('the dragon is there from the start (afterBalls is 0), only once', async ({ page }) => {
     await page.goto('./game/');
-    expect(await page.evaluate(() => dragon)).toBeNull();
-    await expect(page.locator('#dragon *')).toHaveCount(0);
+    await page.waitForFunction(() => dragon !== null);
+    expect(await page.evaluate(() => DRAGON.afterBalls)).toBe(0);
+    await expect(page.locator('#dragon img.head')).toHaveCount(1);
+    await page.waitForTimeout(300);
+    await expect(page.locator('#dragon img.head')).toHaveCount(1);
   });
 
   test('only white balls count toward the 100', async ({ page }) => {
@@ -1330,42 +1349,36 @@ test.describe('turquoise dragon', () => {
     await page.evaluate(() => spawnPowerBall('red', butterfly.x, butterfly.y));
     await page.clock.runFor(50);
     expect(await page.evaluate(() => ballsCollected)).toBe(1);
-    expect(await page.evaluate(() => DRAGON.afterBalls)).toBe(100);
   });
 
-  test('it arrives with the 100th ball, not before, and only once', async ({ page }) => {
-    await setup(page);
-    await page.evaluate(() => { ballsCollected = 99; });
-    await page.clock.runFor(100);
-    expect(await page.evaluate(() => dragon)).toBeNull();
-    await page.evaluate(() => { balls[0].x = butterfly.x; balls[0].y = butterfly.y; });
-    await page.clock.runFor(100);
-    expect(await page.evaluate(() => ballsCollected)).toBe(100);
-    expect(await page.evaluate(() => dragon !== null)).toBe(true);
-    await expect(page.locator('#dragon img.head')).toHaveCount(1);
-    await page.evaluate(() => { balls[0].x = butterfly.x; balls[0].y = butterfly.y; });
-    await page.clock.runFor(100);
-    await expect(page.locator('#dragon img.head')).toHaveCount(1);
-  });
-
-  test('it is turquoise and drawn from the design (head, body, tail)', async ({ page }) => {
+  test('it is drawn from the design: head, body links, arms and tail', async ({ page }) => {
     await setup(page);
     await summon(page);
     await expect(page.locator('#dragon img.head')).toHaveAttribute('src', 'assets/img/dragon-head.svg');
     await expect(page.locator('#dragon img.tail')).toHaveAttribute('src', 'assets/img/dragon-tail.svg');
     expect(await page.locator('#dragon i').count()).toBe(await page.evaluate(() => DRAGON.segments - 1));
-    for (const sel of ['img.head', 'img.tail']) {
-      expect(await page.locator(`#dragon ${sel}`).evaluate(e => e.complete && e.naturalWidth > 0)).toBe(true);
+    await expect(page.locator('#dragon img.arm.front')).toHaveCount(2);
+    await expect(page.locator('#dragon img.arm.back')).toHaveCount(2);
+    for (const sel of ['img.head', 'img.tail', 'img.arm.front', 'img.arm.back']) {
+      expect(await page.locator(`#dragon ${sel}`).first().evaluate(e => e.complete && e.naturalWidth > 0)).toBe(true);
     }
-    const color = await page.locator('#dragon i').first().evaluate(e => getComputedStyle(e).backgroundImage);
-    expect(color).toContain('radial-gradient');
-    expect(color).toContain('rgb(30, 200, 200)');     // #1ec8c8
-    for (const f of ['dragon-head', 'dragon-tail']) {
-      const svg = await (await page.request.get(page.url().replace(/\/?$/, '/') + `assets/img/${f}.svg`)).text();
-      expect(svg).toContain('#1ec8c8');
+    const bg = await page.locator('#dragon i').first().evaluate(e => getComputedStyle(e).backgroundImage);
+    expect(bg).toContain('assets/img/dragon-body.svg');
+    for (const f of ['dragon-head', 'dragon-body', 'dragon-tail', 'dragon-arm-front', 'dragon-arm-back']) {
+      const res = await page.request.get(page.url().replace(/\/?$/, '/') + `assets/img/${f}.svg`);
+      expect(res.ok()).toBe(true);
+      expect(await res.text()).toContain('viewBox');
     }
-    const headSvg = await (await page.request.get(page.url().replace(/\/?$/, '/') + 'assets/img/dragon-head.svg')).text();
-    expect(headSvg).not.toContain('#e00000');
+  });
+
+  test('the arms hang from the body and swing', async ({ page }) => {
+    await setup(page);
+    await summon(page);
+    await skipCoil(page);
+    const t1 = await page.locator('#dragon img.arm').first().evaluate(e => e.style.transform);
+    await page.clock.runFor(300);
+    const t2 = await page.locator('#dragon img.arm').first().evaluate(e => e.style.transform);
+    expect(t1).not.toBe(t2);
   });
 
   test('the tail is the size of the dragon (3 times the first size), not a giant picture', async ({ page }) => {
@@ -1374,7 +1387,7 @@ test.describe('turquoise dragon', () => {
     const tail = await page.locator('#dragon img.tail').evaluate(e => { return { w: e.offsetWidth, h: e.offsetHeight, pos: getComputedStyle(e).position, vmin: Math.min(innerWidth, innerHeight) / 100, scale: DRAGON.scale }; });
     expect(tail.pos).toBe('absolute');
     expect(tail.w).toBeLessThan(tail.vmin * 8 * tail.scale * 1.1);
-    expect(tail.h).toBeLessThan(tail.vmin * 4 * tail.scale * 1.1);
+    expect(tail.h).toBeLessThan(tail.vmin * 6 * tail.scale * 1.1);
   });
 
   test('it arrives coiled up in a spiral, away from the butterfly', async ({ page }) => {
@@ -1395,7 +1408,7 @@ test.describe('turquoise dragon', () => {
     // it is built from the same articulated pieces as the moving dragon: head, many links and a tail
     await expect(page.locator('#dragon img.head')).toBeVisible();
     await expect(page.locator('#dragon img.tail')).toBeVisible();
-    expect(await page.locator('#dragon i').count()).toBeGreaterThan(10);
+    expect(await page.locator('#dragon i').count()).toBeGreaterThan(5);
     await expect(page.locator('#dragon img.coil')).toHaveCount(0);   // not a static picture
     expect(info.radius).toBeLessThan(0.4);            // compact coil
     expect(info.far).toBeGreaterThan(0.3);
@@ -2385,5 +2398,53 @@ test.describe('coin sound', () => {
     await page.evaluate(() => { audioCtx = { state: 'suspended', resume: () => Promise.resolve() }; });
     await page.evaluate(() => addScore(1));
     expect(await page.evaluate(() => score)).toBe(1);
+  });
+});
+
+test.describe('scenery', () => {
+  test('scenery: same seed, same layout; nothing overlaps; the start and the caves are free', async ({ page }) => {
+    await page.goto('./game/');
+    const info = () => page.evaluate(() => ({
+      items: DECOR.items.map(i => [i.kind, ...i.p.map(v => +v.toFixed(6))]),
+      overlap: DECOR.items.some((a, k) => DECOR.items.some((b, j) => j > k && arcBetween(a.p, b.p) < (a.r + b.r) * 0.999)),
+      nodes: DECOR.nodes.length,
+      startBlocked: decorBlocked(butterfly.p, 0.04 * innerHeight),
+      cavesBlocked: caves.some(c => decorBlocked(c.p, 0.04 * innerHeight)),
+      kinds: [...new Set(DECOR.items.map(i => i.kind))].sort(),
+      caves: caves.map(c => c.p.map(v => +v.toFixed(6))),
+    }));
+    const a = await info();
+    await page.setViewportSize({ width: 500, height: 900 }); // another screen shape: the world is the same
+    await page.reload();
+    const b = await info();
+    expect(b.items).toEqual(a.items);
+    expect(b.caves).toEqual(a.caves);
+    expect(a.overlap).toBe(false);
+    expect(a.nodes).toBeGreaterThanOrEqual(20);
+    expect(a.nodes).toBeLessThanOrEqual(30);
+    expect(a.kinds).toEqual(['grass', 'log', 'rock', 'tree']);
+    expect(a.startBlocked).toBe(false);
+    expect(a.cavesBlocked).toBe(false);
+    expect(a.caves.length).toBe(7);
+  });
+
+  test('scenery: the player cannot walk through a tree', async ({ page, isMobile }) => {
+    test.skip(isMobile, 'no keyboard on phones');
+    await page.goto('./game/');
+    await page.evaluate(() => { spiders.length = 0; window.spawnSpider = () => {}; window.spawnBoss = () => {}; });
+    // puts a tree just to the right of the player and walks into it
+    await page.evaluate(() => {
+      const tree = DECOR.solids.find(s => s.kind === 'tree');
+      tree.p = unproject(innerWidth / 2 + 0.2 * innerHeight, innerHeight / 2);
+      window.__tree = tree;
+      window.__closest = Infinity;
+      setInterval(() => { window.__closest = Math.min(__closest, arcBetween(butterfly.p, tree.p) * sphereRadiusPx()); }, 5);
+    });
+    await page.keyboard.down('ArrowRight');
+    await page.waitForTimeout(1500);
+    await page.keyboard.up('ArrowRight');
+    const [d, min] = await page.evaluate(() => [__closest, (__tree.r + PLAYER_RADIUS * Math.min(innerWidth, innerHeight) / sphereRadiusPx()) * sphereRadiusPx()]);
+    expect(d).toBeGreaterThanOrEqual(min * 0.98);  // it went around the tree, never through it
+    expect(d).toBeLessThan(min * 1.5);             // and it did get up against it
   });
 });

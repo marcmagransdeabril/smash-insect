@@ -6,6 +6,7 @@ const BOSS = {
   afterSpiders: 4,    // it comes when this many spiders have been created
   hp: 3,
   hopSeconds: 0.5,
+  radius: 0.07,       // footprint, for the scenery (fraction of the smaller screen side)
   hopDist: 0.1,       // screen heights per hop (slower than the red ones)
   wait: 1.2,
   webEvery: 3.5,      // seconds between webs

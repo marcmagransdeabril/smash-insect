@@ -151,9 +151,9 @@ function edgePoint(marginPx = 0.06 * window.innerHeight) {
 }
 
 // puts the element of a thing in its place on the screen; hides it while it is out of sight
-function placeEl(o, el = o.el) {
+function placeEl(o, el = o.el, margin = 80) {
   const q = project(o.p), w = window.innerWidth, h = window.innerHeight;
-  const seen = q.c > 0 && q.x > -80 && q.x < w + 80 && q.y > -80 && q.y < h + 80;
+  const seen = q.c > 0 && q.x > -margin && q.x < w + margin && q.y > -margin && q.y < h + margin;
   // o.off: true while the element is hidden, false while it is shown, undefined before the first call
   if (seen) {
     if (o.off !== false) { el.style.display = ''; o.off = false; }

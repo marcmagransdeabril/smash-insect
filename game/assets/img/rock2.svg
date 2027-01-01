@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 50 40" role="img" aria-label="rock2">
+<g stroke-linejoin="round" stroke-linecap="round">
+<path d="M2 30 L12 12 L28 8 L42 14 L48 30 L36 36 L14 36 Z" fill="#9a9a9a" stroke="#4d4d4d" stroke-width="2"/>
+<path d="M12 12 L28 8 L42 14 L26 20 Z" fill="#bdbdbd"/><path d="M26 20 L42 14 L48 30 L36 36 Z" fill="#7d7d7d"/>
+<path d="M18 24 L24 28" stroke="#555" stroke-width="1.5" fill="none"/>
+</g>
+</svg>
