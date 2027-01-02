@@ -159,11 +159,19 @@ let tornadoReadyAt = 0;
 // times as it has feet: each shot uses up one, the last one first.
 const ROCKET_FRAMES = 6, ROCKET_FLICKER_MS = 60;
 for (let i = 1; i <= ROCKET_FRAMES; i++) new Image().src = `assets/img/rocket-foot${i}.svg`;
-const rocketSrc = () => `assets/img/rocket-foot${1 + (Math.floor(performance.now() / ROCKET_FLICKER_MS) % ROCKET_FRAMES)}.svg`;
+// the flame: CSS swaps the picture through the flameN classes (changing src would reload it every time)
+let rocketFrame = 0;
+function setRocketFrame() {
+  const f = 1 + (Math.floor(performance.now() / ROCKET_FLICKER_MS) % ROCKET_FRAMES);
+  if (f === rocketFrame) return;
+  if (rocketFrame) tornadoEl.classList.remove(`flame${rocketFrame}`);
+  tornadoEl.classList.add(`flame${f}`);
+  rocketFrame = f;
+}
 const shotIsRocket = () => character().tornado.shot === 'rocket';
 function showShot() {
   tornadoEl.classList.toggle('rocket', shotIsRocket());
-  tornadoEl.src = shotIsRocket() ? rocketSrc() : 'assets/img/tornado.svg';
+  tornadoEl.src = shotIsRocket() ? 'assets/img/rocket-foot1.svg' : 'assets/img/tornado.svg';
   tornadoBtn.querySelector('img').src = shotIsRocket() ? 'assets/img/rocket-foot1.svg' : 'assets/img/tornado.svg';
 }
 showShot();
@@ -199,8 +207,9 @@ function launchTornado() {
 function renderTornado() {
   const m = Math.min(window.innerWidth, window.innerHeight);
   const k = tornado.t / TORNADO_SECONDS;
-  if (shotIsRocket()) tornadoEl.src = rocketSrc();
-  const q = project(advance(tornado.p0, tornado.t0, TORNADO_RANGE * m * k / sphereRadiusPx()).p);
+  if (shotIsRocket()) setRocketFrame();
+  const range = character().tornado.range || TORNADO_RANGE;   // the rocket flies further than the tornado
+  const q = project(advance(tornado.p0, tornado.t0, range * m * k / sphereRadiusPx()).p);
   tornado.x = q.x;
   tornado.y = q.y;
   tornadoEl.style.left = `${tornado.x}px`;

@@ -5,7 +5,7 @@ CHARACTERS['caterpillar'] = {
   image: 'assets/img/caterpillar.svg',
   alt: 'Oruga',
   speed: 0.6,                       // screen heights per second
-  tornado: { aim: 'heading', cooldownFactor: 1, shot: 'rocket' }, // shot: a foot turned into a rocket // aim: the way it faces ('heading') or straight up ('up')
+  tornado: { aim: 'heading', cooldownFactor: 1, shot: 'rocket', range: 1.4 }, // shot: a foot turned into a rocket; range: smaller screen sides it flies (faster than the caterpillar) // aim: the way it faces ('heading') or straight up ('up')
   dies: 'squashed',                 // CSS class of its death
   feet: {                          // boots at the sides of every segment; each rocket shot uses one up
     image: 'assets/img/caterpillar-foot.svg',

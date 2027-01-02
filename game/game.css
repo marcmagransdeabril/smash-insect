@@ -584,3 +584,9 @@ html, body {
   animation: none;
   transform: translate(-50%, -50%) rotate(var(--tilt, 0deg));
 }
+#tornado.rocket.flame1 { content: url(assets/img/rocket-foot1.svg); }
+#tornado.rocket.flame2 { content: url(assets/img/rocket-foot2.svg); }
+#tornado.rocket.flame3 { content: url(assets/img/rocket-foot3.svg); }
+#tornado.rocket.flame4 { content: url(assets/img/rocket-foot4.svg); }
+#tornado.rocket.flame5 { content: url(assets/img/rocket-foot5.svg); }
+#tornado.rocket.flame6 { content: url(assets/img/rocket-foot6.svg); }
