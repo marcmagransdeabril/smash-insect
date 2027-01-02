@@ -561,3 +561,21 @@ html, body {
 /* a new caterpillar ring pops out when it grows */
 #caterpillar-body img.grow { animation: ring-grow 0.4s ease-out; }
 @keyframes ring-grow { from { opacity: 0; filter: brightness(2.5); } to { opacity: 1; filter: none; } }
+
+/* The caterpillar's legs: the picture is swapped through the walkN poses while it moves (game.js) */
+#butterfly.walk1 { content: url(assets/img/caterpillar.svg); }
+#caterpillar-body img.walk1 { content: url(assets/img/caterpillar-segment.svg); }
+#butterfly.walk2 { content: url(assets/img/caterpillar-walk2.svg); }
+#caterpillar-body img.walk2 { content: url(assets/img/caterpillar-segment-walk2.svg); }
+#butterfly.walk3 { content: url(assets/img/caterpillar-walk3.svg); }
+#caterpillar-body img.walk3 { content: url(assets/img/caterpillar-segment-walk3.svg); }
+#butterfly.walk4 { content: url(assets/img/caterpillar-walk4.svg); }
+#caterpillar-body img.walk4 { content: url(assets/img/caterpillar-segment-walk4.svg); }
+#butterfly.walk5 { content: url(assets/img/caterpillar-walk5.svg); }
+#caterpillar-body img.walk5 { content: url(assets/img/caterpillar-segment-walk5.svg); }
+#butterfly.walk6 { content: url(assets/img/caterpillar-walk6.svg); }
+#caterpillar-body img.walk6 { content: url(assets/img/caterpillar-segment-walk6.svg); }
+#butterfly.walk7 { content: url(assets/img/caterpillar-walk7.svg); }
+#caterpillar-body img.walk7 { content: url(assets/img/caterpillar-segment-walk7.svg); }
+#butterfly.walk8 { content: url(assets/img/caterpillar-walk8.svg); }
+#caterpillar-body img.walk8 { content: url(assets/img/caterpillar-segment-walk8.svg); }

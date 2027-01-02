@@ -426,6 +426,21 @@ function touchesBody(x, y, radius) {
   });
 }
 
+// The legs walk with the caterpillar: the further it travels, the further its legs go through
+// the LEG_POSES pictures (caterpillar-walkN.svg, caterpillar-segment-walkN.svg). Standing still, they stop.
+// Each ring is a few poses behind the one in front, so the steps run along the body like a wave.
+const LEG_POSES = 8;
+const LEG_CYCLE = 0.25;          // screen heights travelled in one full step of the legs
+const LEG_WAVE = 2;              // poses of delay between one ring and the next
+for (let i = 2; i <= LEG_POSES; i++) for (const f of ['caterpillar', 'caterpillar-segment']) new Image().src = `assets/img/${f}-walk${i}.svg`;
+let legTravel = 0, legLast = null;
+function setPose(el, pose) {
+  if (el.dataset.pose === String(pose)) return;
+  if (el.dataset.pose) el.classList.remove(`walk${el.dataset.pose}`);
+  el.classList.add(`walk${pose}`);
+  el.dataset.pose = pose;
+}
+
 let lastRingT = performance.now();
 function stepCaterpillar(now) {
   const dt = Math.min(0.05, (now - lastRingT) / 1000);
@@ -441,8 +456,14 @@ function stepCaterpillar(now) {
     catHeading += Math.max(-maxTurn, Math.min(maxTurn, diff));
   }
   butterflyEl.style.setProperty('--rot', `${catHeading * 180 / Math.PI + 90}deg`); // the face points forward
+  if (legLast) legTravel += arcBetween(legLast, butterfly.p) * R;
+  legLast = butterfly.p.slice();
+  const step = legTravel / (LEG_CYCLE * h) * LEG_POSES;      // poses walked so far
+  const pose = (off) => 1 + (((Math.floor(step) - off) % LEG_POSES) + LEG_POSES) % LEG_POSES;
+  setPose(butterflyEl, pose(0));
   let prev = butterfly.p, px = project(prev);
   rings.forEach((r, i) => {
+    setPose(r.el, pose((i + 1) * LEG_WAVE));
     const d = arcBetween(prev, r.p) * R, want = body.gap * h;
     if (d > want) r.p = stepToward(r.p, prev, (d - want) / R); // the ring is pulled along: it never comes unhooked
     const q = project(r.p);
@@ -463,6 +484,8 @@ function evolve() {
   butterflyEl.src = character().image;
   butterflyEl.alt = character().alt;
   butterflyEl.style.removeProperty('--rot');
+  if (butterflyEl.dataset.pose) butterflyEl.classList.remove(`walk${butterflyEl.dataset.pose}`);
+  delete butterflyEl.dataset.pose;
   bodyEl.hidden = !character().body;
   butterflyEl.classList.remove('evolve');
   void butterflyEl.offsetWidth;

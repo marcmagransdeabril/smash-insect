@@ -1693,7 +1693,7 @@ test.describe('caterpillar and butterfly', () => {
     await expect(img).toHaveAttribute('alt', 'Oruga');
     expect(await img.evaluate(e => e.complete && e.naturalWidth > 0)).toBe(true);
     const svg = await (await page.request.get(page.url().replace(/\/?$/, '/') + 'assets/img/caterpillar.svg')).text();
-    expect(svg).toContain('#6fd82a');
+    expect(svg).toContain('#94aa35');
   });
 
   test('at 149 points it is still a caterpillar; at 150 it becomes a butterfly', async ({ page }) => {
@@ -1877,7 +1877,7 @@ test.describe('caterpillar in sections', () => {
       expect(await img.evaluate(e => e.complete && e.naturalWidth > 0)).toBe(true);
     }
     const svg = await (await page.request.get(page.url().replace(/\/?$/, '/') + 'assets/img/caterpillar-segment.svg')).text();
-    expect(svg).toContain('#6fd82a');
+    expect(svg).toContain('#9ed89a');
   });
 
   test('at the start the rings trail behind the head, below it (it looks up)', async ({ page }) => {
