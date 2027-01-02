@@ -1877,7 +1877,7 @@ test.describe('caterpillar in sections', () => {
       expect(await img.evaluate(e => e.complete && e.naturalWidth > 0)).toBe(true);
     }
     const svg = await (await page.request.get(page.url().replace(/\/?$/, '/') + 'assets/img/caterpillar-segment.svg')).text();
-    expect(svg).toContain('#9ed89a');
+    expect(svg).toContain('#94aa35');
   });
 
   test('at the start the rings trail behind the head, below it (it looks up)', async ({ page }) => {
