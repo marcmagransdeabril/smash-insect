@@ -1,6 +1,6 @@
 // The caterpillar: the character the player starts with. Slow, shoots the tornado the way it
 // faces, and has a body of rings behind its head (every ring is one more target for the enemies).
-// At `evolve.at` points it becomes another character.
+// It never turns into the butterfly: it stays a caterpillar the whole game.
 CHARACTERS['caterpillar'] = {
   image: 'assets/img/caterpillar.svg',
   alt: 'Oruga',
@@ -17,7 +17,6 @@ CHARACTERS['caterpillar'] = {
     head: [[-52, 27], [52, 27], [-41, 47], [41, 47]],
     ring: [[-76, -26], [76, -26], [-76, 26], [76, 26]],
   },
-  evolve: { at: 150, to: 'butterfly' },
   body: {
     image: 'assets/img/caterpillar-segment.svg',
     rings: 4,                       // at most 4 body rings behind the head: head + 4 rings = 5 segments

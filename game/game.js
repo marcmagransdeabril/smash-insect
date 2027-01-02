@@ -474,7 +474,7 @@ function setScore(n) {
   score = Math.max(0, Math.min(99999, n));
   renderScore();
   const c = character();
-  if (c.evolve && score >= c.evolve.at) evolve();
+  if (c.evolve && score >= c.evolve.at && !gameIsOver && !butterflyKilled) evolve();
   else if (c.body) growCaterpillar();
 }
 

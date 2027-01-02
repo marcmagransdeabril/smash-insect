@@ -190,9 +190,9 @@ test('the world starts with its balls spread over the sphere, none under the but
   expect(info.distinct).toBe(info.want);
   expect(info.visible).toBeGreaterThan(0);          // some are in sight
   expect(info.visible).toBeLessThan(info.want / 2); // the world is bigger than the screen
-  // white balls are white
-  const white = page.locator('#balls i:not(.power):not([style*="none"])').first();
-  expect(await white.evaluate(e => getComputedStyle(e).backgroundColor)).toBe('rgb(255, 255, 255)');
+  // the balls are small coins, like the one next to the score
+  const coin = page.locator('#balls i:not(.power):not([style*="none"])').first();
+  expect(await coin.evaluate(e => getComputedStyle(e).backgroundImage)).toContain('data:image/svg+xml');
 });
 
 test('the world seed makes ball layouts reproducible', async ({ page }) => {
@@ -903,7 +903,7 @@ test.describe('power balls', () => {
     expect(await page.evaluate(() => window.rainbowSounds)).toBe(1);
   });
 
-  test('white balls are plain white, and there are no small rainbow balls or time bonus any more', async ({ page }) => {
+  test('white balls are coins, and there are no small rainbow balls or time bonus any more', async ({ page }) => {
     await page.goto('./game/');
     const info = await page.evaluate(() => {
       for (let i = 0; i < 300; i++) spawnBall();
@@ -917,7 +917,8 @@ test.describe('power balls', () => {
     expect(info.rainbowClass).toBe(0);
     expect(info.flag).toBe(false);
     expect(info.bonus).toBe('undefined');
-    expect(info.bgs).toEqual(['none']);
+    expect(info.bgs).toHaveLength(1);
+    expect(info.bgs[0]).toContain('data:image/svg+xml');
   });
 
   test('power balls give no points', async ({ page }) => {
