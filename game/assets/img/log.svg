@@ -1,9 +1,44 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 40" role="img" aria-label="log">
-<g stroke-linejoin="round" stroke-linecap="round">
-<rect x="8" y="6" width="84" height="28" rx="4" fill="#8b5a2b" stroke="#4a2a10" stroke-width="2"/>
-<g fill="none" stroke="#5a3716" stroke-width="1.4"><path d="M20 13 L70 12 M26 20 C40 18 50 23 72 20 M18 28 L60 27 M66 26 L84 25"/></g>
-<ellipse cx="90" cy="20" rx="6" ry="14" fill="#b07a3c" stroke="#4a2a10" stroke-width="2"/>
-<ellipse cx="90" cy="20" rx="3" ry="8" fill="none" stroke="#7a4d26" stroke-width="1.2"/>
-<path d="M8 6 L4 10 L4 30 L8 34" fill="#6b4423" stroke="#4a2a10" stroke-width="2"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100" role="img" aria-label="log">
+<g transform="scale(0.098) translate(-10 -240)" stroke-linejoin="round" stroke-linecap="round">
+<!-- trunk body -->
+<path id="b" d="M150 575 L240 500 L250 440 L330 385 L420 350 L480 320 L560 300 L700 295 L790 285 L760 330 L900 325 L970 322 L1060 318 L1150 290 L1300 275 L1470 262 L1700 255 L1900 255 L1940 275 L2030 262 L2040 330 L2040 500 L2030 700 L1990 760 L1950 900 L1890 1000 L1860 1030 L1500 1070 L1300 1105 L900 1120 L500 1160 L250 1205 L170 1215 L190 900 L190 700 Z" fill="#e2b56a" stroke="#5f6f78" stroke-width="7"/>
+<clipPath id="c"><use href="#b"/></clipPath>
+<g clip-path="url(#c)">
+<!-- light grain -->
+<g fill="none" stroke="#f0cf8f" stroke-width="14" opacity=".8"><path d="M260 480 C500 440 800 470 1100 450 M230 600 C500 560 900 590 1300 560 M300 1000 C700 960 1200 1000 1700 930"/></g>
+<!-- orange knot, right -->
+<path d="M1620 545 C1720 510 1850 470 2040 440 L2040 720 C1900 730 1720 690 1620 545 Z" fill="#e0902e"/>
+<path d="M1640 560 C1780 560 1900 600 2010 680" fill="none" stroke="#c4651a" stroke-width="16" opacity=".7"/>
+<path d="M2040 440 C1940 450 1860 470 1800 490 C1700 480 1600 520 1560 560 C1600 660 1780 740 1940 740" fill="none" stroke="#6b7c86" stroke-width="8"/>
+<path d="M1600 560 C1700 540 1760 550 1820 560" fill="none" stroke="#d9a93a" stroke-width="10"/>
+<!-- yellow-green band -->
+<path d="M310 700 C450 690 650 680 790 660 L780 690 C880 660 980 680 1080 700 C1200 670 1350 620 1470 590 C1520 575 1545 585 1530 610 C1480 670 1380 720 1250 760 C1100 810 950 850 800 870 C650 890 500 890 400 885 C360 860 330 830 310 805 C450 800 600 790 720 770 C560 760 400 740 310 700 Z" fill="#c9a60f"/>
+<path d="M360 720 C560 750 800 780 1000 730 C1200 690 1350 650 1500 610 M420 790 C600 810 800 800 1000 770" fill="none" stroke="#8d7410" stroke-width="14" opacity=".7"/>
+<path d="M400 715 C560 700 700 710 900 700" fill="none" stroke="#e3c52a" stroke-width="18" opacity=".8"/>
+<path d="M305 805 C330 860 370 885 420 890 C600 890 780 880 900 840" fill="none" stroke="#6f7a6a" stroke-width="7"/>
+<!-- blue patches -->
+<path d="M1020 670 C1100 650 1200 630 1300 620 L1340 650 C1250 670 1120 695 1040 690 Z" fill="#9cc3c6"/>
+<path d="M1250 425 C1320 395 1420 400 1490 410 C1400 440 1320 445 1260 440 Z" fill="#bcd6dc"/>
+<!-- brown streaks -->
+<g fill="none" stroke="#8d3f22" stroke-width="20">
+<path d="M530 480 C600 440 700 420 770 400"/>
+<path d="M1080 465 C1200 420 1300 380 1400 360"/>
+<path d="M1250 430 C1380 400 1500 400 1560 420" stroke="#b5643a" stroke-width="14"/>
+<path d="M230 650 L250 615"/>
+<path d="M740 940 C900 920 1150 880 1340 860"/>
+<path d="M1450 930 C1470 880 1570 890 1640 900 C1720 880 1780 850 1820 830"/>
+<path d="M1500 770 C1600 760 1700 760 1760 770" stroke-width="14"/>
+<path d="M520 1080 C800 1010 950 990 1040 1020 C1200 1040 1400 1000 1600 990"/>
+<path d="M950 1090 C1100 1080 1300 1070 1500 1040" stroke="#b5643a" stroke-width="14"/>
+<path d="M300 1120 C400 1080 500 1060 600 1040" stroke="#b5643a" stroke-width="12"/>
+</g>
+</g>
+<!-- broken branch stub, top left -->
+<path d="M70 345 C60 310 100 290 180 285 C260 285 290 300 300 320 L350 370 C300 390 260 400 250 440 C230 450 250 480 240 500 C220 530 190 545 150 575 L100 400 Z" fill="#c1772a" stroke="#5f6f78" stroke-width="7"/>
+<g fill="none" stroke="#8a4a18" stroke-width="12"><path d="M100 330 C160 320 230 315 290 330 M90 390 C160 380 250 385 320 375 M110 440 C160 430 200 440 240 430"/></g>
+<!-- cut end (left) -->
+<path d="M75 370 C20 560 10 780 60 960 C100 1100 150 1190 175 1225 C215 1130 215 900 190 700 C165 560 120 440 75 370 Z" fill="#ebe4dc" stroke="#4d5e78" stroke-width="9"/>
+<path d="M110 460 C160 620 190 860 170 1150" fill="none" stroke="#c9c1bd" stroke-width="10"/>
+<ellipse cx="85" cy="870" rx="42" ry="85" fill="#e6d21a" stroke="#c9a60f" stroke-width="6"/>
 </g>
 </svg>

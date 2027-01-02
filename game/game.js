@@ -154,9 +154,34 @@ const tornadoBtn = document.getElementById('tornado-btn');
 let tornado = null;               // { p0, t0 (start and direction on the world), x, y (px), t (seconds) } while active
 let tornadoReadyAt = 0;
 
+// What is shot: the butterfly's tornado, or the caterpillar's foot turned into a rocket (characters/*.js: tornado.shot).
+// The rocket has a flame that flickers through ROCKET_FRAMES pictures. A character with feet can only shoot as many
+// times as it has feet: each shot uses up one, the last one first.
+const ROCKET_FRAMES = 6, ROCKET_FLICKER_MS = 60;
+for (let i = 1; i <= ROCKET_FRAMES; i++) new Image().src = `assets/img/rocket-foot${i}.svg`;
+const rocketSrc = () => `assets/img/rocket-foot${1 + (Math.floor(performance.now() / ROCKET_FLICKER_MS) % ROCKET_FRAMES)}.svg`;
+const shotIsRocket = () => character().tornado.shot === 'rocket';
+function showShot() {
+  tornadoEl.classList.toggle('rocket', shotIsRocket());
+  tornadoEl.src = shotIsRocket() ? rocketSrc() : 'assets/img/tornado.svg';
+  tornadoBtn.querySelector('img').src = shotIsRocket() ? 'assets/img/rocket-foot1.svg' : 'assets/img/tornado.svg';
+}
+showShot();
+const canShoot = () => !character().feet || feetLeft() > 0;
+function loseFoot() {
+  if (!character().feet) return;
+  for (let i = feet.length - 1; i >= 0; i--) {
+    if (!feet[i].on) continue;
+    feet[i].on = false;
+    feet[i].el.hidden = true;
+    return;
+  }
+}
+
 function launchTornado() {
   const now = performance.now();
-  if (gameIsOver || tornado || now < tornadoReadyAt) return;
+  if (gameIsOver || tornado || now < tornadoReadyAt || !canShoot()) return;
+  loseFoot();
   const w = window.innerWidth, h = window.innerHeight, m = Math.min(w, h);
   // the caterpillar shoots the way it faces; the butterfly shoots straight up
   const dir = character().tornado.aim === 'heading' ? { x: Math.cos(catHeading), y: Math.sin(catHeading) } : { x: 0, y: -1 };
@@ -168,12 +193,13 @@ function launchTornado() {
   tornadoEl.style.setProperty('--tilt', `${Math.atan2(dir.y, dir.x) * 180 / Math.PI + 90}deg`);
   tornadoEl.hidden = false;
   renderTornado();
-  playTornadoSound();
+  if (shotIsRocket()) playRocketSound(); else playTornadoSound();
 }
 
 function renderTornado() {
   const m = Math.min(window.innerWidth, window.innerHeight);
   const k = tornado.t / TORNADO_SECONDS;
+  if (shotIsRocket()) tornadoEl.src = rocketSrc();
   const q = project(advance(tornado.p0, tornado.t0, TORNADO_RANGE * m * k / sphereRadiusPx()).p);
   tornado.x = q.x;
   tornado.y = q.y;
@@ -185,7 +211,7 @@ let lastTornadoT = performance.now();
 function stepTornado(now) {
   const dt = Math.min(0.05, (now - lastTornadoT) / 1000);
   lastTornadoT = now;
-  if (!gameIsOver && !tornado && now >= tornadoReadyAt) tornadoBtn.disabled = false;
+  if (!gameIsOver && !tornado && now >= tornadoReadyAt && canShoot()) tornadoBtn.disabled = false;
   if (!tornado) return;
   tornado.t = Math.min(TORNADO_SECONDS, tornado.t + dt);
   renderTornado();
@@ -230,6 +256,58 @@ function playTornadoSound() {
   src.connect(bp).connect(g).connect(ctx.destination);
   src.start(t);
   src.stop(t + dur);
+}
+
+// Sci-fi rocket: a "pew" that dives in pitch, a rising wobbling engine whine and a hissing thrust that brightens.
+function playRocketSound() {
+  const ctx = getAudio();
+  if (!ctx || ctx.state !== 'running') return;
+  const t = ctx.currentTime + 0.01, dur = TORNADO_SECONDS;
+  const out = ctx.createGain();
+  out.gain.value = 0.3;
+  out.connect(ctx.destination);
+  // launch "pew"
+  const pew = ctx.createOscillator(), pewG = ctx.createGain();
+  pew.type = 'square';
+  pew.frequency.setValueAtTime(1600, t);
+  pew.frequency.exponentialRampToValueAtTime(140, t + 0.25);
+  pewG.gain.setValueAtTime(0.35, t);
+  pewG.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
+  pew.connect(pewG).connect(out);
+  pew.start(t); pew.stop(t + 0.3);
+  // engine whine: a sawtooth that climbs, wobbling, through a filter that opens
+  const whine = ctx.createOscillator(), lfo = ctx.createOscillator(), lfoG = ctx.createGain();
+  const lp = ctx.createBiquadFilter(), whineG = ctx.createGain();
+  whine.type = 'sawtooth';
+  whine.frequency.setValueAtTime(90, t);
+  whine.frequency.exponentialRampToValueAtTime(700, t + dur);
+  lfo.frequency.value = 24;
+  lfoG.gain.value = 30;
+  lfo.connect(lfoG).connect(whine.frequency);
+  lp.type = 'lowpass';
+  lp.Q.value = 6;
+  lp.frequency.setValueAtTime(300, t);
+  lp.frequency.exponentialRampToValueAtTime(2500, t + dur);
+  whineG.gain.setValueAtTime(0.0001, t);
+  whineG.gain.exponentialRampToValueAtTime(0.4, t + 0.12);
+  whineG.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  whine.connect(lp).connect(whineG).connect(out);
+  whine.start(t); lfo.start(t); whine.stop(t + dur); lfo.stop(t + dur);
+  // thrust: hissing noise
+  const len = Math.floor(ctx.sampleRate * dur);
+  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+  const noise = ctx.createBufferSource(), hp = ctx.createBiquadFilter(), nG = ctx.createGain();
+  noise.buffer = buf;
+  hp.type = 'highpass';
+  hp.frequency.setValueAtTime(400, t);
+  hp.frequency.exponentialRampToValueAtTime(3000, t + dur);
+  nG.gain.setValueAtTime(0.0001, t);
+  nG.gain.exponentialRampToValueAtTime(0.35, t + 0.08);
+  nG.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  noise.connect(hp).connect(nG).connect(out);
+  noise.start(t); noise.stop(t + dur);
 }
 
 // Power balls appear from time to time. Red: speed. Yellow: magnet. Blue: rainbow shield.
@@ -404,6 +482,7 @@ function addRing() {
   el.className = 'grow';
   setTimeout(() => el.classList.remove('grow'), 500);
   bodyEl.appendChild(el);
+  addFeet();
   const prev = rings.length ? rings[rings.length - 1].p : butterfly.p;
   const behind = screenTangent(-Math.cos(catHeading), -Math.sin(catHeading));
   rings.push({ p: advance(prev, behind, character().body.gap * h / sphereRadiusPx()).p, el });
@@ -426,19 +505,47 @@ function touchesBody(x, y, radius) {
   });
 }
 
-// The legs walk with the caterpillar: the further it travels, the further its legs go through
-// the LEG_POSES pictures (caterpillar-walkN.svg, caterpillar-segment-walkN.svg). Standing still, they stop.
-// Each ring is a few poses behind the one in front, so the steps run along the body like a wave.
-const LEG_POSES = 8;
-const LEG_CYCLE = 0.25;          // screen heights travelled in one full step of the legs
-const LEG_WAVE = 2;              // poses of delay between one ring and the next
-for (let i = 2; i <= LEG_POSES; i++) for (const f of ['caterpillar', 'caterpillar-segment']) new Image().src = `assets/img/${f}-walk${i}.svg`;
+// The feet: every segment (the head, then each ring) has 4 boots at its sides (characters/caterpillar.js: `feet`).
+// They walk with the caterpillar: the further it travels, the further they swing (a step is LEG_CYCLE long),
+// front and rear feet and left and right ones in opposite phase, and each ring a little behind the one in front.
+// Standing still, they stop. Each rocket shot uses up one foot (the last one first): see launchTornado.
+const LEG_CYCLE = 0.25;          // screen heights travelled in one full step of the feet
+const LEG_WAVE = 1.2;            // radians of delay between one segment and the next
+const feetEl = document.getElementById('caterpillar-feet');
+const feet = [];                 // slot = segment * feet.perSegment + place; { el, on }
 let legTravel = 0, legLast = null;
-function setPose(el, pose) {
-  if (el.dataset.pose === String(pose)) return;
-  if (el.dataset.pose) el.classList.remove(`walk${el.dataset.pose}`);
-  el.classList.add(`walk${pose}`);
-  el.dataset.pose = pose;
+
+function addFeet() {
+  const spec = character().feet;
+  if (!spec) return;
+  for (let k = 0; k < spec.perSegment; k++) {
+    const el = document.createElement('img');
+    el.src = spec.image;
+    el.alt = '';
+    feetEl.appendChild(el);
+    feet.push({ el, on: true });
+  }
+}
+addFeet();                       // the head's
+
+const feetLeft = () => feet.reduce((n, f) => n + f.on, 0);
+
+// one boot of a segment: (cx, cy) its centre in px, ang its turn (radians, 0 = looking up), size its width in px
+function placeFeet(seg, cx, cy, ang, size, layout) {
+  const spec = character().feet, n = spec.perSegment;
+  layout.forEach(([lx, ly], k) => {
+    const f = feet[seg * n + k];
+    if (!f || !f.on) return;
+    const side = lx < 0 ? -1 : 1;
+    const th = legTravel / (LEG_CYCLE * window.innerHeight) * 2 * Math.PI - seg * LEG_WAVE + (k >= 2 ? Math.PI : 0) + (side > 0 ? Math.PI : 0);
+    const swing = 28 * Math.sin(th), stretch = 0.95 + 0.1 * Math.cos(th);
+    const u = size / 200, w = spec.width * size, h = w * spec.ratio;
+    f.el.style.width = `${w}px`;
+    f.el.style.height = `${h}px`;
+    // turned with the segment, then placed at its side; the mirrored one for the left; it swings from its cuff
+    f.el.style.transform = `translate(${cx}px, ${cy}px) rotate(${ang}rad) translate(${lx * u}px, ${ly * u - h * spec.pivot}px) ` +
+      `scaleX(${side}) rotate(${-swing}deg) scaleX(${stretch})`;
+  });
 }
 
 let lastRingT = performance.now();
@@ -458,12 +565,10 @@ function stepCaterpillar(now) {
   butterflyEl.style.setProperty('--rot', `${catHeading * 180 / Math.PI + 90}deg`); // the face points forward
   if (legLast) legTravel += arcBetween(legLast, butterfly.p) * R;
   legLast = butterfly.p.slice();
-  const step = legTravel / (LEG_CYCLE * h) * LEG_POSES;      // poses walked so far
-  const pose = (off) => 1 + (((Math.floor(step) - off) % LEG_POSES) + LEG_POSES) % LEG_POSES;
-  setPose(butterflyEl, pose(0));
+  const feetSpec = character().feet;
   let prev = butterfly.p, px = project(prev);
+  if (feetSpec) placeFeet(0, px.x, px.y, catHeading + Math.PI / 2, Math.min(0.2 * window.innerWidth, 0.1 * h), feetSpec.head);
   rings.forEach((r, i) => {
-    setPose(r.el, pose((i + 1) * LEG_WAVE));
     const d = arcBetween(prev, r.p) * R, want = body.gap * h;
     if (d > want) r.p = stepToward(r.p, prev, (d - want) / R); // the ring is pulled along: it never comes unhooked
     const q = project(r.p);
@@ -474,6 +579,7 @@ function stepCaterpillar(now) {
     r.el.style.left = `${q.x}px`;
     r.el.style.top = `${q.y}px`;
     r.el.style.transform = `translate(-50%, -50%) rotate(${ang + Math.PI / 2}rad)`;
+    if (feetSpec) placeFeet(i + 1, q.x, q.y, ang + Math.PI / 2, size, feetSpec.ring);
     prev = r.p; px = q;
   });
 }
@@ -484,9 +590,9 @@ function evolve() {
   butterflyEl.src = character().image;
   butterflyEl.alt = character().alt;
   butterflyEl.style.removeProperty('--rot');
-  if (butterflyEl.dataset.pose) butterflyEl.classList.remove(`walk${butterflyEl.dataset.pose}`);
-  delete butterflyEl.dataset.pose;
   bodyEl.hidden = !character().body;
+  feetEl.hidden = !character().body;
+  showShot();
   butterflyEl.classList.remove('evolve');
   void butterflyEl.offsetWidth;
   butterflyEl.classList.add('evolve');
@@ -727,6 +833,7 @@ function tick() {
     // each character dies in its own way (its `dies` class)
     butterflyEl.classList.add(character().dies);
     bodyEl.classList.add('squashed');
+    feetEl.classList.add('squashed');
     rainbowEl.classList.remove('show');
     gameOverEl.hidden = false;
     playGameOverSound();

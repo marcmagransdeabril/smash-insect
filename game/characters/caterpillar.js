@@ -5,8 +5,18 @@ CHARACTERS['caterpillar'] = {
   image: 'assets/img/caterpillar.svg',
   alt: 'Oruga',
   speed: 0.6,                       // screen heights per second
-  tornado: { aim: 'heading', cooldownFactor: 1 }, // aim: the way it faces ('heading') or straight up ('up')
+  tornado: { aim: 'heading', cooldownFactor: 1, shot: 'rocket' }, // shot: a foot turned into a rocket // aim: the way it faces ('heading') or straight up ('up')
   dies: 'squashed',                 // CSS class of its death
+  feet: {                          // boots at the sides of every segment; each rocket shot uses one up
+    image: 'assets/img/caterpillar-foot.svg',
+    perSegment: 4,
+    width: 0.22,                   // of the segment's size
+    ratio: 93 / 96,                // height / width of the picture
+    pivot: 0.76,                   // where the cuff is, from the top of the picture: the foot swings from there
+    // place of each foot, in a 200 x 200 picture centred on the segment: front left, front right, rear left, rear right
+    head: [[-52, 27], [52, 27], [-41, 47], [41, 47]],
+    ring: [[-76, -26], [76, -26], [-76, 26], [76, 26]],
+  },
   evolve: { at: 150, to: 'butterfly' },
   body: {
     image: 'assets/img/caterpillar-segment.svg',
